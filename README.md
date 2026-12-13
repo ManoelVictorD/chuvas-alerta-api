@@ -29,7 +29,7 @@ documentado.
 | `POST /v1/webhooks/assinaturas` | Assina CEP/UF → webhook (segredo mostrado 1 vez) |
 | `DELETE /v1/webhooks/assinaturas/{id}` | Cancela a assinatura |
 | `POST /v1/webhooks/teste/{id}` | Monta payload de teste assinado |
-| `GET /openapi.json` · `GET /docs` · `GET /health` | OpenAPI, Swagger UI, saúde |
+| `GET /openapi.json` · `GET /docs` · `GET /health` | OpenAPI, documentação local (sem CDN; desligada fora de dev por padrão), saúde |
 
 Severidades (escala do INMET): `perigo_potencial` (amarelo), `perigo`
 (laranja), `grande_perigo` (vermelho).
@@ -55,24 +55,44 @@ Cada entrega leva:
 - `X-Chuvas-Evento: <id único>` (anti-replay junto da janela de 5 minutos)
 
 O destino é validado contra SSRF: só HTTPS público, porta 443, sem
-credenciais na URL, e o host não pode resolver para IP privado/loopback/
-link-local (inclui o endereço de metadados de nuvem). O verificador de
-referência está em `src/chuvas_alerta/core/webhook.py`
-(`VerificadorWebhook`).
+credenciais na URL, e o host não pode resolver para endereço não global
+(privado, loopback, link-local, CGNAT 100.64.0.0/10, metadados de nuvem,
+formas que embutem IPv4). O segredo de cada assinatura é devolvido uma
+vez, guardado cifrado no servidor e é ele que assina cada entrega e o
+payload de teste. Assinatura tem dono (a chave que criou), quota de 50
+por chave e expira em 30 dias. O verificador de referência está em
+`src/chuvas_alerta/core/webhook.py` (`VerificadorWebhook`).
+
+Leitura é pública com CORS aberto (`GET`, sem credenciais) — frontend de
+terceiros pode consumir. A chave `X-API-Key` protege só a escrita de
+webhook. Sem `CHUVAS_API_KEY`, a escrita fica desligada (503), salvo
+`CHUVAS_ENV=dev` explícito com cliente em loopback; `prod`/`production`
+sem chave nem sobe (fail-closed).
 
 ## Como rodar
 
 ```bash
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.txt
 PYTHONPATH=src python -m chuvas_alerta cep 30130-010     # CLI (exemplo)
 PYTHONPATH=src python -m chuvas_alerta servidor          # API em 127.0.0.1:8000
 # ou com Docker:
 docker compose up --build
 ```
 
-Configuração por ambiente (ver `.env.example`): `CHUVAS_API_KEY` (obrigatória
-em `CHUVAS_ENV=prod` — fail-closed), `CHUVAS_FONTE_REAL=true` para buscar o
-INMET, `CHUVAS_RATE_LIMIT_PER_MINUTE`, `CHUVAS_DOCS`.
+Configuração por ambiente (ver `.env.example`): `CHUVAS_API_KEY`
+(obrigatória em `CHUVAS_ENV=prod`/`production` — fail-closed; sem
+`CHUVAS_ENV` o padrão é production), `CHUVAS_WEBHOOK_SECRET` (chave de
+cifra dos segredos de webhook em repouso), `CHUVAS_FONTE_REAL=true` para
+buscar o INMET, `CHUVAS_RATE_LIMIT_PER_MINUTE`, `CHUVAS_DOCS` (padrão:
+ligado só em dev).
+
+Cobertura: CEP e busca por nome cobrem os 10 municípios do dataset de
+exemplo, com a faixa de CEP da capital (não da região metropolitana —
+CEP de município vizinho responde fora da cobertura, nunca atribuído à
+capital errada). O filtro por UF usa o prefixo IBGE e cobre qualquer
+município da fonte real. Atrás de proxy, o rate limit é por IP do proxy
+(`X-Forwarded-For` é ignorado contra spoof): ajuste
+`CHUVAS_RATE_LIMIT_PER_MINUTE` se publicar atrás de um.
 
 ## Arquitetura
 
@@ -94,12 +114,21 @@ Detalhes em [docs/architecture.md](docs/architecture.md),
 
 ## Testes e CI
 
-56 testes (consulta, API, webhook/SSRF/replay, fonte, CLI, demo, adversário)
+88 testes (consulta, API, webhook/SSRF/replay, fonte, CLI, demo, adversário
+e regressões da auditoria quíntupla de 13/12/2026)
 + fuzzing em CEP/payload de webhook (Atheris). CI bloqueante: testes, ruff,
 pip-audit, Gitleaks, TruffleHog, Semgrep, CodeQL (security-extended), Trivy
 (fs + imagem), ZAP no site, Scorecard, Socket.dev, dependency-review,
 pre-commit, console silencioso (A39) e uptime horário. Actions fixadas por
 SHA com `actions.lock` (transitivas incluídas).
+
+## Próximos passos / Roadmap
+
+- Persistência das assinaturas (banco) mantendo dono/TTL/quota atuais.
+- Despachante de entrega do webhook com reconferência de DNS na conexão.
+- Base completa de municípios (CEP → IBGE) para cobertura nacional por
+  CEP/nome, não só por UF.
+- Renovação programada do dataset de exemplo.
 
 ## Fontes (consultadas em 13/12/2026)
 

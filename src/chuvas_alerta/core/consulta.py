@@ -4,9 +4,20 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from .dados import ALERTAS_EXEMPLO, MUNICIPIOS, PESO_SEVERIDADE, SEVERIDADES, UFS, Alerta, Municipio
+from .dados import (
+    ALERTAS_EXEMPLO,
+    MUNICIPIOS,
+    PESO_SEVERIDADE,
+    SEVERIDADES,
+    UF_CODIGO_IBGE,
+    UFS,
+    Alerta,
+    Municipio,
+)
+
+_FUSO_BRASILIA = timezone(timedelta(hours=-3))
 
 _CEP_RE = re.compile(r"^(\d{5})-?(\d{3})$")
 
@@ -58,9 +69,18 @@ def buscar_municipios(nome: str, uf: str | None = None) -> list[Municipio]:
     return achados
 
 
+def _momento(texto: str) -> datetime:
+    """ISO -> aware; sem fuso assume -03:00 (defesa em profundidade B2:
+    mesmo um alerta montado à mão nunca derruba a consulta)."""
+    momento = datetime.fromisoformat(texto.replace("Z", "+00:00"))
+    if momento.tzinfo is None:
+        momento = momento.replace(tzinfo=_FUSO_BRASILIA)
+    return momento
+
+
 def situacao(alerta: Alerta, agora: datetime) -> str:
-    inicio = datetime.fromisoformat(alerta.inicio)
-    fim = datetime.fromisoformat(alerta.fim)
+    inicio = _momento(alerta.inicio)
+    fim = _momento(alerta.fim)
     if agora < inicio:
         return "futuro"
     if agora > fim:
@@ -81,15 +101,22 @@ def filtrar(
     if severidade_minima is not None and severidade_minima not in SEVERIDADES:
         raise EntradaInvalida("Severidade inválida: use perigo_potencial, perigo ou grande_perigo.")
     momento = agora or datetime.now(timezone.utc)
-    ibges_da_uf = {m.codigo_ibge for m in MUNICIPIOS if m.uf == uf} if uf else None
+    # UF pelo prefixo IBGE (B7): cobre qualquer município da fonte real,
+    # não só os 10 do dataset de exemplo.
+    prefixo_uf = UF_CODIGO_IBGE.get(uf) if uf else None
     resultado: list[tuple[int, str, dict]] = []
     for alerta in alertas:
-        sit = situacao(alerta, momento)
+        try:
+            sit = situacao(alerta, momento)
+        except (ValueError, TypeError):
+            continue  # alerta com vigência ilegível nunca derruba a lista
         if somente_vigentes and sit != "vigente":
             continue
         if municipio_ibge and municipio_ibge not in alerta.municipios:
             continue
-        if ibges_da_uf is not None and not (set(alerta.municipios) & ibges_da_uf):
+        if prefixo_uf is not None and not any(
+            codigo.startswith(prefixo_uf) for codigo in alerta.municipios
+        ):
             continue
         if (
             severidade_minima
@@ -108,6 +135,11 @@ def historico(
     limite: int = 50,
 ) -> list[dict]:
     momento = agora or datetime.now(timezone.utc)
-    todos = [a.para_dict(situacao(a, momento)) for a in alertas]
+    todos = []
+    for alerta in alertas:
+        try:
+            todos.append(alerta.para_dict(situacao(alerta, momento)))
+        except (ValueError, TypeError):
+            continue
     todos.sort(key=lambda a: a["inicio"], reverse=True)
     return todos[: max(1, min(limite, 200))]

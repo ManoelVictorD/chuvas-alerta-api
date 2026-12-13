@@ -9,12 +9,15 @@
 
 ## Fonte real
 `core/fonte_inmet.py` só aceita host oficial (`apiprevmet3.inmet.gov.br`,
-`avisos.inmet.gov.br`), timeout de 8 s, teto de 2 MB e parsing defensivo:
-formato inesperado vira `FonteIndisponivel`, nunca alerta inventado.
+`avisos.inmet.gov.br`) em https/443 sem credenciais e sem seguir redirect,
+timeout de 8 s, teto de 2 MB e parsing defensivo com validação de tipos e
+datas (sem fuso assume -03:00; item inválido é descartado): formato
+inesperado vira `FonteIndisponivel`, nunca alerta inventado nem 500.
 
 ## Webhook
-Assinatura guarda URL validada (anti-SSRF em `core/webhook.py`), filtro
-(CEP/UF + severidade mínima) e hash do segredo. A entrega leva
+Assinatura guarda URL validada e normalizada (anti-SSRF em
+`core/webhook.py`), filtro (CEP/UF + severidade mínima), dono, expiração
+(30 dias) e o segredo cifrado com a chave do servidor. A entrega leva
 `X-Chuvas-Assinatura` (HMAC de `timestamp.corpo`) e `X-Chuvas-Evento`
 (id anti-replay). O endpoint de teste monta o payload assinado; a entrega
 HTTP fica com o despachante do hospedeiro, que deve reconferir o DNS na

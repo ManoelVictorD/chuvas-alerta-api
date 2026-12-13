@@ -22,6 +22,9 @@ on:
 permissions:
   contents: read
 
+env:
+  PYTHONPATH: src
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -40,9 +43,7 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements-dev.txt
-      - run: python -m pip install --upgrade pip
-      - run: pip install -r requirements-dev.txt
-      - run: pip install --no-deps -e .
+      - run: pip install --require-hashes -r requirements-dev.txt
       - run: ruff check .
       - run: ruff format --check .
       - run: python -m pytest -q
@@ -75,8 +76,7 @@ jobs:
           python-version: "3.12"
       - name: Auditoria de dependências (falha em qualquer vulnerabilidade)
         run: |
-          python -m pip install --upgrade pip
-          pip install pip-audit==2.10.1
+          pipx install pip-audit==2.10.1
           pip-audit -r requirements.txt -r requirements-dev.txt
 
   gitleaks:
@@ -93,6 +93,10 @@ jobs:
           if [ -f .gitleaks.toml ]; then
             if ! sed -n '/^\[extend\]/,/^\[/p' .gitleaks.toml | grep -q 'useDefault *= *true'; then
               echo "::error::A51: .gitleaks.toml sem [extend] useDefault = true — a config anula a detecção do Gitleaks. Corrija o arquivo antes de subir."
+              exit 1
+            fi
+            if grep -Eq '^\[\[?allowlist' .gitleaks.toml; then
+              echo "::error::A51: .gitleaks.toml com [allowlist] — allowlist anula a detecção e não é aceita sem registro aprovado. Remova a allowlist."
               exit 1
             fi
           fi
@@ -195,8 +199,7 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements-dev.txt
-      - run: python -m pip install --upgrade pip
-      - run: pip install -r requirements-dev.txt
+      - run: pip install --require-hashes -r requirements-dev.txt
       # O Chrome vem pré-instalado no runner (ubuntu-latest). O script usa
       # o Playwright (playwright, devDependency) com esse binário —
       # nenhum navegador é baixado no CI.
@@ -276,8 +279,7 @@ jobs:
           python-version: "3.12"
       - name: Gerar SBOM
         run: |
-          python -m pip install --upgrade pip
-          pip install cyclonedx-bom==9.0.2
+          pipx install cyclonedx-bom==9.0.2
           cyclonedx-py requirements -i requirements.txt -o sbom.json
       - name: Publicar SBOM
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

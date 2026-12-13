@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime, timezone
 
 from .core.consulta import (
     EntradaInvalida,
@@ -13,6 +14,7 @@ from .core.consulta import (
     municipio_por_cep,
     normalizar_cep,
     normalizar_uf,
+    situacao,
 )
 from .core.dados import ALERTAS_EXEMPLO, MUNICIPIOS, UFS
 
@@ -58,13 +60,25 @@ def main(argv: list[str] | None = None) -> int:
             if not achados:
                 print("Município não encontrado no exemplo.")
                 return 1
-            return _mostrar(filtrar(ALERTAS_EXEMPLO, municipio_ibge=achados[0].codigo_ibge))
+            # Todos os achados (não só o 1º), sem duplicar alerta.
+            resultado: list[dict] = []
+            vistos: set[str] = set()
+            for mun in achados:
+                print(f"{mun.nome}/{mun.uf} (IBGE {mun.codigo_ibge})")
+                for alerta in filtrar(ALERTAS_EXEMPLO, municipio_ibge=mun.codigo_ibge):
+                    if alerta["id"] not in vistos:
+                        vistos.add(alerta["id"])
+                        resultado.append(alerta)
+            return _mostrar(resultado)
         if args.comando == "uf":
             return _mostrar(filtrar(ALERTAS_EXEMPLO, uf=normalizar_uf(args.uf)))
         if args.comando == "exemplos":
+            agora = datetime.now(timezone.utc)
             print(
                 json.dumps(
-                    [a.para_dict("exemplo") for a in ALERTAS_EXEMPLO], ensure_ascii=False, indent=2
+                    [a.para_dict(situacao(a, agora)) for a in ALERTAS_EXEMPLO],
+                    ensure_ascii=False,
+                    indent=2,
                 )
             )
             return 0

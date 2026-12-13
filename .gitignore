@@ -10,7 +10,6 @@ build/
 coverage.xml
 htmlcov/
 *.log
-data/
 *.db
 .env
 .env.*

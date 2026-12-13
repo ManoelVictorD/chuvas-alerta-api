@@ -3,6 +3,9 @@
    dataset de exemplo (demo-data.json). Nenhum dado sai desta página. */
 
 var PESO = { perigo_potencial: 1, perigo: 2, grande_perigo: 3 };
+var UF_IBGE = { RO:"11",AC:"12",AM:"13",RR:"14",PA:"15",AP:"16",TO:"17",MA:"21",
+  PI:"22",CE:"23",RN:"24",PB:"25",PE:"26",AL:"27",SE:"28",BA:"29",MG:"31",
+  ES:"32",RJ:"33",SP:"35",PR:"41",SC:"42",RS:"43",MS:"50",MT:"51",GO:"52",DF:"53" };
 var dados = null;
 var consultas = 0;
 
@@ -26,17 +29,22 @@ function municipioPorCep(cep8) {
   return null;
 }
 
+function situacao(a, agora) {
+  if (agora < new Date(a.inicio)) { return "futuro"; }
+  if (agora > new Date(a.fim)) { return "encerrado"; }
+  return "vigente";
+}
+
 function filtrar(filtro) {
-  var ibges = null;
-  if (filtro.municipio) { ibges = [filtro.municipio.codigo_ibge]; }
-  if (filtro.uf) {
-    ibges = dados.municipios.filter(function (m) { return m.uf === filtro.uf; })
-      .map(function (m) { return m.codigo_ibge; });
-  }
+  if (filtro.vazio) { return []; } /* CEP fora da cobertura: lista vazia */
+  var agora = new Date();
   var resultado = dados.alertas.filter(function (a) {
-    if (ibges && !a.municipios_ibge.some(function (c) { return ibges.indexOf(c) >= 0; })) {
-      return false;
-    }
+    if (situacao(a, agora) !== "vigente") { return false; }
+    if (filtro.municipio &&
+        a.municipios_ibge.indexOf(filtro.municipio.codigo_ibge) < 0) { return false; }
+    if (filtro.uf && !a.municipios_ibge.some(function (c) {
+      return c.slice(0, 2) === UF_IBGE[filtro.uf];
+    })) { return false; }
     if (filtro.severidade && PESO[a.severidade] < PESO[filtro.severidade]) { return false; }
     return true;
   });
@@ -72,9 +80,14 @@ function mostrar(rota, filtro, extra) {
     cartao.appendChild(lista);
     caixa.appendChild(cartao);
   });
+  var agora = new Date();
   var resposta = {
     fonte: "exemplo", dados_de_exemplo: true, dataset: dados.dataset,
-    quantidade: alertas.length, alertas: alertas
+    quantidade: alertas.length,
+    alertas: alertas.map(function (a) {
+      var copia = {}; Object.keys(a).forEach(function (k) { copia[k] = a[k]; });
+      copia.situacao = situacao(a, agora); return copia;
+    })
   };
   Object.keys(extra || {}).forEach(function (k) { resposta[k] = extra[k]; });
   el("json").textContent = JSON.stringify(resposta, null, 2);
@@ -93,7 +106,7 @@ function consultar() {
     }
     var mun = municipioPorCep(digitos);
     mostrar("GET /v1/alertas/cep/" + digitos,
-      { municipio: mun, severidade: severidade },
+      mun ? { municipio: mun, severidade: severidade } : { vazio: true },
       { cep: digitos, municipio: mun });
     if (!mun) {
       el("mensagem").textContent =
@@ -121,7 +134,17 @@ fetch("demo-data.json")
   .then(function (r) { return r.json(); })
   .then(function (json) {
     dados = json;
-    el("contador-alertas").textContent = String(dados.alertas.length);
+    /* Datas do exemplo deslocadas para hoje: a demo não "expira" nem
+       mostra alerta encerrado como atual (auditoria 13/12, importante 5). */
+    var referencia = new Date("2026-12-13T12:00:00-03:00").getTime();
+    var deslocamento = Date.now() - referencia;
+    dados.alertas.forEach(function (a) {
+      a.inicio = new Date(new Date(a.inicio).getTime() + deslocamento).toISOString();
+      a.fim = new Date(new Date(a.fim).getTime() + deslocamento).toISOString();
+    });
+    var agora = new Date();
+    el("contador-alertas").textContent = String(
+      dados.alertas.filter(function (a) { return situacao(a, agora) === "vigente"; }).length);
     el("contador-municipios").textContent = String(dados.municipios.length);
     el("botao-consultar").addEventListener("click", consultar);
     document.querySelectorAll(".atalhos button").forEach(function (b) {

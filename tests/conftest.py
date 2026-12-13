@@ -7,4 +7,6 @@ from chuvas_alerta.config import Config
 
 @pytest.fixture()
 def client() -> TestClient:
-    return TestClient(create_app(Config()), raise_server_exceptions=False)
+    return TestClient(
+        create_app(Config()), raise_server_exceptions=False, client=("127.0.0.1", 50000)
+    )

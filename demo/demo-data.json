@@ -77,7 +77,7 @@
       "codigo_ibge": "2304400",
       "faixa_cep": [
         "60000",
-        "61999"
+        "61599"
       ]
     },
     {
@@ -95,7 +95,7 @@
       "codigo_ibge": "4205407",
       "faixa_cep": [
         "88000",
-        "88999"
+        "88099"
       ]
     }
   ],
@@ -109,7 +109,7 @@
       "fonte_orgao": "INMET (simulado no exemplo)",
       "inicio": "2026-12-13T00:00:00-03:00",
       "fim": "2026-12-14T23:59:00-03:00",
-      "situacao": "exemplo",
+      "situacao": "vigente",
       "municipios_ibge": [
         "3106200",
         "3550308"
@@ -132,7 +132,7 @@
       "fonte_orgao": "INMET (simulado no exemplo)",
       "inicio": "2026-12-13T00:00:00-03:00",
       "fim": "2026-12-13T23:59:00-03:00",
-      "situacao": "exemplo",
+      "situacao": "vigente",
       "municipios_ibge": [
         "3304557",
         "4106902",
@@ -156,7 +156,7 @@
       "fonte_orgao": "Defesa Civil (simulada no exemplo)",
       "inicio": "2026-12-12T00:00:00-03:00",
       "fim": "2026-12-15T23:59:00-03:00",
-      "situacao": "exemplo",
+      "situacao": "vigente",
       "municipios_ibge": [
         "2611606",
         "2927408"
@@ -180,7 +180,7 @@
       "fonte_orgao": "INMET (simulado no exemplo)",
       "inicio": "2026-12-01T00:00:00-03:00",
       "fim": "2026-12-02T23:59:00-03:00",
-      "situacao": "exemplo",
+      "situacao": "encerrado",
       "municipios_ibge": [
         "4314902",
         "5208707",

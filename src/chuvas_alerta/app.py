@@ -3,22 +3,36 @@
 Honestidade de dados: sem fonte real acessível, toda resposta usa o dataset
 de exemplo e diz isso em ``fonte``/``dados_de_exemplo``/``aviso``. Alerta de
 exemplo nunca é apresentado como real.
+
+Proteções (auditoria quíntupla 13/12): middleware ASGI puro mais externo —
+teto de corpo contando o stream (chunked incluído, B4), rate limit com
+memória limitada, headers de segurança em TODA resposta (inclusive
+413/429/500), CORS só leitura, escrita de webhook fail-closed (B5) e
+segredo por assinatura guardado cifrado e usado de verdade na assinatura
+do teste (B1). /docs é página local sem CDN (B6), desligada fora de dev
+por padrão.
 """
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import json
+import logging
 import secrets
 import time
-from collections import defaultdict, deque
+from collections import OrderedDict, deque
+from datetime import datetime, timezone
 from threading import Lock
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, HTTPException, Query, Request, Security
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import __version__
 from .config import Config
@@ -33,13 +47,23 @@ from .core.consulta import (
 )
 from .core.dados import ALERTAS_EXEMPLO, MUNICIPIOS, ROTULO_SEVERIDADE, VERSAO_DATASET
 from .core.fonte_inmet import FonteIndisponivel, buscar_alertas_reais
-from .core.webhook import assinar, validar_url_webhook
+from .core.webhook import assinar, cifrar_segredo, decifrar_segredo, validar_url_webhook
+
+log = logging.getLogger("chuvas_alerta")
 
 AVISO_EXEMPLO = (
     "Dados de EXEMPLO (fictícios) para demonstrar o formato da API — não são "
     "alertas reais. Para alertas oficiais: INMET (avisos.inmet.gov.br) e "
     "Defesa Civil (SMS com seu CEP para 40199; emergência 199)."
 )
+COBERTURA = (
+    "CEP e busca por nome cobrem os 10 municípios do dataset de exemplo; "
+    "o filtro por UF cobre qualquer município da fonte real (prefixo IBGE)."
+)
+TTL_ASSINATURA_DIAS = 30
+MAX_ASSINATURAS_POR_DONO = 50
+
+_CHAVE_HEADER = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
 class PedidoAssinatura(BaseModel):
@@ -50,15 +74,40 @@ class PedidoAssinatura(BaseModel):
 
 
 class RateLimit:
-    def __init__(self, por_minuto: int) -> None:
+    """Janela deslizante por chave, com memória limitada (importante 3):
+    chaves expiradas são removidas e há teto de chaves (LRU). Atrás de
+    proxy todos dividem o IP do proxy (X-Forwarded-For é ignorado de
+    propósito, contra spoof) — documentado no README."""
+
+    def __init__(self, por_minuto: int, max_chaves: int = 10_000) -> None:
         self.limite = por_minuto
-        self._janelas: dict[str, deque[float]] = defaultdict(deque)
+        self.max_chaves = max_chaves
+        self._janelas: OrderedDict[str, deque[float]] = OrderedDict()
         self._lock = Lock()
+        self._chamadas = 0
+
+    def _limpar(self, agora: float) -> None:
+        vazias = [
+            chave
+            for chave, janela in self._janelas.items()
+            if not janela or agora - janela[-1] > 60
+        ]
+        for chave in vazias:
+            del self._janelas[chave]
+        while len(self._janelas) >= self.max_chaves:
+            self._janelas.popitem(last=False)
 
     def permitir(self, chave: str) -> bool:
         agora = time.monotonic()
         with self._lock:
-            janela = self._janelas[chave]
+            self._chamadas += 1
+            if self._chamadas % 1000 == 0 or len(self._janelas) >= self.max_chaves:
+                self._limpar(agora)
+            janela = self._janelas.get(chave)
+            if janela is None:
+                janela = self._janelas[chave] = deque()
+            else:
+                self._janelas.move_to_end(chave)
             while janela and agora - janela[0] > 60:
                 janela.popleft()
             if len(janela) >= self.limite:
@@ -66,30 +115,229 @@ class RateLimit:
             janela.append(agora)
             return True
 
+    def total_chaves(self) -> int:
+        with self._lock:
+            return len(self._janelas)
+
 
 class Assinaturas:
-    """Assinaturas de webhook em memória (demonstração; troque por banco)."""
+    """Assinaturas de webhook em memória, com dono, TTL e quota
+    (importante 4). Restart perde tudo — documentado; troque por banco
+    mantendo as mesmas validações."""
 
-    def __init__(self, capacidade: int = 1000) -> None:
+    def __init__(self, capacidade: int = 1000, ttl_segundos: float = TTL_ASSINATURA_DIAS * 86400):
         self._itens: dict[str, dict[str, Any]] = {}
         self._capacidade = capacidade
+        self._ttl = ttl_segundos
         self._lock = Lock()
 
+    def _expirar(self, agora: float) -> None:
+        vencidas = [i for i, item in self._itens.items() if item["expira_em_ts"] <= agora]
+        for i in vencidas:
+            del self._itens[i]
+
     def criar(self, dados: dict[str, Any]) -> dict[str, Any]:
+        agora = time.time()
         with self._lock:
+            self._expirar(agora)
+            do_dono = sum(1 for i in self._itens.values() if i["dono"] == dados["dono"])
+            if do_dono >= MAX_ASSINATURAS_POR_DONO:
+                raise HTTPException(
+                    status_code=429, detail="limite de assinaturas por chave atingido"
+                )
             if len(self._itens) >= self._capacidade:
                 raise HTTPException(status_code=429, detail="limite de assinaturas atingido")
-            item = {"id": secrets.token_hex(8), **dados}
+            item = {
+                "id": secrets.token_hex(16),
+                "criada_em_ts": agora,
+                "expira_em_ts": agora + self._ttl,
+                **dados,
+            }
             self._itens[item["id"]] = item
             return item
 
-    def remover(self, assinatura_id: str) -> bool:
+    def obter(self, assinatura_id: str, dono: str) -> dict[str, Any] | None:
         with self._lock:
-            return self._itens.pop(assinatura_id, None) is not None
+            self._expirar(time.time())
+            item = self._itens.get(assinatura_id)
+            if item is None or not hmac.compare_digest(item["dono"], dono):
+                return None  # de outro dono = não existe (não vaza existência)
+            return item
 
-    def listar(self) -> list[dict[str, Any]]:
+    def remover(self, assinatura_id: str, dono: str) -> bool:
         with self._lock:
-            return list(self._itens.values())
+            self._expirar(time.time())
+            item = self._itens.get(assinatura_id)
+            if item is None or not hmac.compare_digest(item["dono"], dono):
+                return False
+            del self._itens[assinatura_id]
+            return True
+
+
+def _headers_seguranca(path: str) -> dict[str, str]:
+    if path.startswith("/docs"):
+        csp = (
+            "default-src 'none'; script-src 'self'; style-src 'self'; "
+            "connect-src 'self'; img-src 'self' data:; base-uri 'none'; "
+            "form-action 'none'; frame-ancestors 'none'"
+        )
+    else:
+        csp = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    return {
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "referrer-policy": "no-referrer",
+        "cache-control": "no-store",
+        "content-security-policy": csp,
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+        "cross-origin-opener-policy": "same-origin",
+        "cross-origin-embedder-policy": "require-corp",
+        "cross-origin-resource-policy": "cross-origin",
+    }
+
+
+class ProtecoesASGI:
+    """Middleware ASGI puro, o mais externo: garante headers e teto de
+    corpo em qualquer caminho, inclusive erro 500 (importante 1, B4)."""
+
+    def __init__(self, app: Any, cfg: Config, limite: RateLimit) -> None:
+        self.app = app
+        self.cfg = cfg
+        self.limite = limite
+
+    async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path = scope.get("path", "")
+        method = scope.get("method", "GET")
+        headers_req = {
+            k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])
+        }
+        origem = headers_req.get("origin")
+
+        async def responder(status: int, corpo: bytes, extras: dict[str, str]) -> None:
+            cabecalhos = {**_headers_seguranca(path), **extras}
+            if origem and method in ("GET", "HEAD", "OPTIONS"):
+                cabecalhos["access-control-allow-origin"] = "*"
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": status,
+                    "headers": [(k.encode(), v.encode()) for k, v in cabecalhos.items()]
+                    + [(b"content-type", b"application/json")],
+                }
+            )
+            await send({"type": "http.response.body", "body": corpo})
+
+        # CORS só leitura (importante 7): preflight de GET/HEAD liberado
+        # para qualquer origem, sem credenciais; escrita não tem CORS.
+        if method == "OPTIONS" and origem:
+            pedido = headers_req.get("access-control-request-method", "").upper()
+            if pedido in ("GET", "HEAD"):
+                await responder(
+                    204,
+                    b"",
+                    {
+                        "access-control-allow-methods": "GET, HEAD, OPTIONS",
+                        "access-control-allow-headers": "content-type",
+                        "access-control-max-age": "86400",
+                    },
+                )
+                return
+
+        if path.startswith("/v1/"):
+            cliente = (scope.get("client") or ("desconhecido",))[0]
+            if not self.limite.permitir(str(cliente)):
+                await responder(
+                    429,
+                    b'{"detail":"muitas consultas; aguarde um minuto"}',
+                    {"retry-after": "60"},
+                )
+                return
+
+        # Teto de corpo contando o stream (B4): vale com ou sem
+        # Content-Length, inclusive chunked. Buffer limitado ao teto+1.
+        corpo = b""
+        if method in ("POST", "PUT", "PATCH"):
+            while True:
+                mensagem = await receive()
+                if mensagem["type"] == "http.disconnect":
+                    return
+                corpo += mensagem.get("body", b"")
+                if len(corpo) > self.cfg.max_body_bytes:
+                    await responder(413, b'{"detail":"corpo grande demais"}', {})
+                    return
+                if not mensagem.get("more_body"):
+                    break
+            entregue = False
+
+            async def receive_corpo() -> dict:
+                nonlocal entregue
+                if entregue:
+                    return {"type": "http.disconnect"}
+                entregue = True
+                return {"type": "http.request", "body": corpo, "more_body": False}
+
+            receive = receive_corpo
+
+        async def send_com_headers(mensagem: dict) -> None:
+            if mensagem["type"] == "http.response.start":
+                existentes = {k.decode("latin-1").lower() for k, _ in mensagem.get("headers", [])}
+                novos = [
+                    (k.encode(), v.encode())
+                    for k, v in _headers_seguranca(path).items()
+                    if k not in existentes
+                ]
+                if origem and method in ("GET", "HEAD"):
+                    novos.append((b"access-control-allow-origin", b"*"))
+                mensagem = {**mensagem, "headers": list(mensagem.get("headers", [])) + novos}
+            await send(mensagem)
+
+        try:
+            await self.app(scope, receive, send_com_headers)
+        except Exception:  # noqa: BLE001 - último anteparo: 500 genérico com headers
+            log.exception("erro interno não tratado")
+            try:
+                await responder(500, b'{"detail":"erro interno; tente de novo"}', {})
+            except Exception:  # noqa: BLE001, S110 - resposta já começou
+                pass
+
+
+_DOCS_HTML = """<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>chuvas-alerta-api — documentação</title>
+<link rel="stylesheet" href="/docs/style.css"></head>
+<body><h1>chuvas-alerta-api</h1>
+<p>Documentação local (sem CDN). Especificação completa em
+<a href="/openapi.json">/openapi.json</a>. Escrita de webhook exige o
+header <code>X-API-Key</code>.</p>
+<ul id="rotas"></ul>
+<script src="/docs/app.js"></script></body></html>
+"""
+
+_DOCS_JS = """"use strict";
+fetch("/openapi.json").then(function (r) { return r.json(); }).then(function (spec) {
+  var lista = document.getElementById("rotas");
+  Object.keys(spec.paths).sort().forEach(function (caminho) {
+    Object.keys(spec.paths[caminho]).forEach(function (metodo) {
+      var item = document.createElement("li");
+      var op = spec.paths[caminho][metodo];
+      item.textContent = metodo.toUpperCase() + " " + caminho +
+        (op.summary ? " — " + op.summary : "");
+      lista.appendChild(item);
+    });
+  });
+}).catch(function () {
+  document.getElementById("rotas").textContent = "Falha ao carregar /openapi.json.";
+});
+"""
+
+_DOCS_CSS = (
+    "body{font-family:system-ui,sans-serif;margin:2rem;background:#23272e;color:#e5e7eb}"
+    "a{color:#38bdf8}code{color:#fca5a5}li{margin:.3rem 0}"
+)
 
 
 def create_app(config: Config | None = None) -> FastAPI:
@@ -100,30 +348,50 @@ def create_app(config: Config | None = None) -> FastAPI:
         description=(
             "Alertas de chuva (INMET + Defesa Civil) por CEP, município e UF, "
             "com severidade, vigência, histórico e webhook assinado (HMAC). "
-            "Sem fonte real acessível, responde com dataset de exemplo rotulado."
+            "Sem fonte real acessível, responde com dataset de exemplo rotulado. "
+            "Leitura pública (CORS aberto, sem credenciais); escrita de webhook "
+            "exige X-API-Key."
         ),
-        docs_url="/docs" if cfg.docs else None,
+        docs_url=None,
         redoc_url=None,
-        openapi_url="/openapi.json" if cfg.docs else None,
+        openapi_url="/openapi.json",
     )
     limite = RateLimit(cfg.rate_limit_por_minuto)
     assinaturas = Assinaturas()
     app.state.assinaturas = assinaturas
+    app.state.rate_limit = limite
+    # Chave de cifra dos segredos em repouso (B1). Sem segredo de servidor
+    # configurado, chave efêmera por processo: as assinaturas também são
+    # em memória, então nada sobrevive ao restart de qualquer forma.
+    material = cfg.webhook_secret or cfg.api_key
+    chave_cifra = (
+        hashlib.sha256(material.encode()).digest() if material else secrets.token_bytes(32)
+    )
     cache: dict[str, Any] = {"quando": 0.0, "alertas": None, "fonte": "exemplo"}
+    cache_lock = Lock()
 
     def obter_alertas() -> tuple[list, str]:
-        """(alertas, fonte) — fonte real com cache de 5 min, senão exemplo."""
+        """(alertas, fonte) — fonte real com cache de 5 min e lock
+        (sem stampede), stale em falha, senão exemplo rotulado."""
         if not cfg.usar_fonte_real:
             return list(ALERTAS_EXEMPLO), "exemplo"
         if time.monotonic() - cache["quando"] < 300 and cache["alertas"] is not None:
             return cache["alertas"], cache["fonte"]
-        try:
-            reais = buscar_alertas_reais(cfg.fonte_url)
-            cache.update(quando=time.monotonic(), alertas=reais, fonte="inmet")
-            return reais, "inmet"
-        except FonteIndisponivel:
-            cache.update(quando=time.monotonic(), alertas=list(ALERTAS_EXEMPLO), fonte="exemplo")
-            return list(ALERTAS_EXEMPLO), "exemplo"
+        with cache_lock:
+            if time.monotonic() - cache["quando"] < 300 and cache["alertas"] is not None:
+                return cache["alertas"], cache["fonte"]
+            try:
+                reais = buscar_alertas_reais(cfg.fonte_url)
+                cache.update(quando=time.monotonic(), alertas=reais, fonte="inmet")
+                return reais, "inmet"
+            except FonteIndisponivel:
+                if cache["alertas"] is not None and cache["fonte"] == "inmet":
+                    cache["quando"] = time.monotonic()  # stale-while-revalidate
+                    return cache["alertas"], "inmet"
+                cache.update(
+                    quando=time.monotonic(), alertas=list(ALERTAS_EXEMPLO), fonte="exemplo"
+                )
+                return list(ALERTAS_EXEMPLO), "exemplo"
 
     def envelope(alertas: list[dict], fonte: str, **extra: Any) -> dict[str, Any]:
         corpo: dict[str, Any] = {
@@ -131,6 +399,7 @@ def create_app(config: Config | None = None) -> FastAPI:
             "dados_de_exemplo": fonte == "exemplo",
             "quantidade": len(alertas),
             "alertas": alertas,
+            "cobertura": COBERTURA,
             **extra,
         }
         if fonte == "exemplo":
@@ -138,33 +407,44 @@ def create_app(config: Config | None = None) -> FastAPI:
             corpo["dataset"] = VERSAO_DATASET
         return corpo
 
-    @app.middleware("http")
-    async def protecoes(request: Request, call_next):  # type: ignore[no-untyped-def]
-        tamanho = request.headers.get("content-length")
-        if tamanho and tamanho.isdigit() and int(tamanho) > cfg.max_body_bytes:
-            return JSONResponse({"detail": "corpo grande demais"}, status_code=413)
-        cliente = request.client.host if request.client else "desconhecido"
-        if request.url.path.startswith("/v1/") and not limite.permitir(cliente):
-            return JSONResponse({"detail": "muitas consultas; aguarde um minuto"}, status_code=429)
-        resposta = await call_next(request)
-        resposta.headers["X-Content-Type-Options"] = "nosniff"
-        resposta.headers["X-Frame-Options"] = "DENY"
-        resposta.headers["Referrer-Policy"] = "no-referrer"
-        resposta.headers["Cache-Control"] = "no-store"
-        resposta.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
-        return resposta
-
-    def exigir_chave(x_api_key: str | None) -> None:
-        if cfg.api_key and not hmac.compare_digest(x_api_key or "", cfg.api_key):
-            raise HTTPException(status_code=401, detail="chave de API inválida ou ausente")
+    def exigir_escrita(request: Request, x_api_key: str | None) -> str:
+        """Fail-closed (B5). Devolve o dono (hash da chave ou do IP em dev)."""
+        cliente = request.client.host if request.client else ""
+        if cfg.api_key:
+            if not hmac.compare_digest(x_api_key or "", cfg.api_key):
+                log.warning("auth_falha ip=%s rota=%s", cliente, request.url.path)
+                raise HTTPException(status_code=401, detail="chave de API inválida ou ausente")
+            return hashlib.sha256(cfg.api_key.encode()).hexdigest()
+        # Sem chave: só dev explícito + loopback (o CLI local escuta em
+        # 127.0.0.1). Qualquer outro caso: escrita desligada.
+        try:
+            loopback = ipaddress.ip_address(cliente).is_loopback
+        except ValueError:
+            loopback = False
+        if cfg.dev and loopback:
+            return hashlib.sha256(f"dev:{cliente}".encode()).hexdigest()
+        log.warning("escrita_desligada ip=%s rota=%s", cliente, request.url.path)
+        raise HTTPException(
+            status_code=503,
+            detail="escrita de webhook desligada: configure CHUVAS_API_KEY",
+        )
 
     @app.exception_handler(EntradaInvalida)
     async def entrada_invalida(request: Request, exc: EntradaInvalida) -> JSONResponse:
         return JSONResponse({"detail": str(exc)}, status_code=422)
 
-    @app.exception_handler(Exception)
-    async def erro_generico(request: Request, exc: Exception) -> JSONResponse:
-        return JSONResponse({"detail": "erro interno; tente de novo"}, status_code=500)
+    @app.exception_handler(RequestValidationError)
+    async def validacao(request: Request, exc: RequestValidationError) -> JSONResponse:
+        # Erro sem eco do input (melhoria): só campo e mensagem.
+        erros = [
+            {"campo": ".".join(str(p) for p in e.get("loc", [])), "mensagem": e.get("msg", "")}
+            for e in exc.errors()
+        ]
+        return JSONResponse({"detail": "entrada inválida", "erros": erros}, status_code=422)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_erro(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        return JSONResponse({"detail": str(exc.detail)}, status_code=exc.status_code)
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -172,24 +452,42 @@ def create_app(config: Config | None = None) -> FastAPI:
 
     @app.get("/")
     def raiz() -> dict[str, Any]:
+        endpoints = [
+            "GET /v1/alertas?uf=MG&severidade_minima=perigo",
+            "GET /v1/alertas/cep/{cep}",
+            "GET /v1/alertas/municipio/{nome}?uf=MG",
+            "GET /v1/historico",
+            "GET /v1/municipios",
+            "GET /v1/severidades",
+            "POST /v1/webhooks/assinaturas",
+            "DELETE /v1/webhooks/assinaturas/{id}",
+            "POST /v1/webhooks/teste/{id}",
+            "GET /openapi.json",
+            "GET /health",
+        ]
+        if cfg.docs:
+            endpoints.append("GET /docs")
         return {
             "nome": "chuvas-alerta-api",
             "descricao": "Alertas de chuva por CEP, município e UF (INMET + Defesa Civil).",
-            "endpoints": [
-                "GET /v1/alertas?uf=MG&severidade_minima=perigo",
-                "GET /v1/alertas/cep/{cep}",
-                "GET /v1/alertas/municipio/{nome}?uf=MG",
-                "GET /v1/historico",
-                "GET /v1/municipios",
-                "GET /v1/severidades",
-                "POST /v1/webhooks/assinaturas",
-                "DELETE /v1/webhooks/assinaturas/{id}",
-                "POST /v1/webhooks/teste/{id}",
-                "GET /openapi.json",
-                "GET /health",
-            ],
+            "endpoints": endpoints,
+            "cobertura": COBERTURA,
             "aviso": AVISO_EXEMPLO,
         }
+
+    if cfg.docs:
+
+        @app.get("/docs", include_in_schema=False)
+        def docs() -> HTMLResponse:
+            return HTMLResponse(_DOCS_HTML)
+
+        @app.get("/docs/app.js", include_in_schema=False)
+        def docs_js() -> PlainTextResponse:
+            return PlainTextResponse(_DOCS_JS, media_type="text/javascript")
+
+        @app.get("/docs/style.css", include_in_schema=False)
+        def docs_css() -> PlainTextResponse:
+            return PlainTextResponse(_DOCS_CSS, media_type="text/css")
 
     @app.get("/v1/alertas")
     def alertas(
@@ -214,7 +512,8 @@ def create_app(config: Config | None = None) -> FastAPI:
                 cep=cep8,
                 municipio=None,
                 mensagem=(
-                    "CEP fora dos municípios cobertos por esta instância; "
+                    "CEP fora dos municípios cobertos por esta instância "
+                    "(a faixa é a da capital, não da região metropolitana); "
                     "consulte o INMET e cadastre o CEP no SMS 40199 da Defesa Civil."
                 ),
             )
@@ -235,7 +534,11 @@ def create_app(config: Config | None = None) -> FastAPI:
         if not achados:
             raise HTTPException(
                 status_code=404,
-                detail="município não encontrado nesta instância; confira o nome e a UF",
+                detail=(
+                    "município fora da cobertura por nome desta instância "
+                    "(10 municípios do exemplo); use o filtro por UF, que "
+                    "cobre a fonte real inteira, e confira nome/UF"
+                ),
             )
         todos, fonte = obter_alertas()
         resultado: list[dict] = []
@@ -267,7 +570,7 @@ def create_app(config: Config | None = None) -> FastAPI:
                 {"nome": m.nome, "uf": m.uf, "codigo_ibge": m.codigo_ibge, "faixa_cep": m.faixa_cep}
                 for m in MUNICIPIOS
             ],
-            "aviso": "Cobertura do dataset de exemplo; a fonte real cobre o Brasil todo.",
+            "aviso": COBERTURA,
         }
 
     @app.get("/v1/severidades")
@@ -276,9 +579,11 @@ def create_app(config: Config | None = None) -> FastAPI:
 
     @app.post("/v1/webhooks/assinaturas", status_code=201)
     def criar_assinatura(
-        pedido: PedidoAssinatura, x_api_key: str | None = Header(default=None)
+        pedido: PedidoAssinatura,
+        request: Request,
+        x_api_key: str | None = Security(_CHAVE_HEADER),
     ) -> dict[str, Any]:
-        exigir_chave(x_api_key)
+        dono = exigir_escrita(request, x_api_key)
         url = validar_url_webhook(pedido.url)
         if pedido.severidade_minima not in ROTULO_SEVERIDADE:
             raise EntradaInvalida(
@@ -288,7 +593,8 @@ def create_app(config: Config | None = None) -> FastAPI:
         sigla = normalizar_uf(pedido.uf) if pedido.uf else None
         if not cep8 and not sigla:
             raise EntradaInvalida("Informe cep ou uf para a assinatura.")
-        # Segredo por assinatura: devolvido UMA vez, guardado só como hash.
+        # Segredo por assinatura: devolvido UMA vez, guardado CIFRADO com a
+        # chave do servidor (B1) — é ele que assina cada entrega/teste.
         segredo = secrets.token_urlsafe(32)
         item = assinaturas.criar(
             {
@@ -296,9 +602,12 @@ def create_app(config: Config | None = None) -> FastAPI:
                 "cep": cep8,
                 "uf": sigla,
                 "severidade_minima": pedido.severidade_minima,
-                "segredo_hash": hashlib.sha256(segredo.encode()).hexdigest(),
+                "segredo_cifrado": cifrar_segredo(chave_cifra, segredo),
+                "dono": dono,
             }
         )
+        log.info("assinatura_criada id=%s uf=%s cep=%s", item["id"], sigla, cep8)
+        expira = datetime.fromtimestamp(item["expira_em_ts"], tz=timezone.utc)
         return {
             "id": item["id"],
             "url": url,
@@ -306,39 +615,51 @@ def create_app(config: Config | None = None) -> FastAPI:
             "uf": sigla,
             "severidade_minima": pedido.severidade_minima,
             "segredo": segredo,
+            "expira_em": expira.isoformat(),
             "aviso": (
                 "Guarde o segredo: ele não será mostrado de novo. Cada entrega "
-                "leva X-Chuvas-Assinatura (HMAC-SHA256 de '<timestamp>.<corpo>') "
-                "e X-Chuvas-Evento (id único anti-replay)."
+                "leva X-Chuvas-Assinatura (HMAC-SHA256 de '<timestamp>.<corpo>' "
+                "com ESTE segredo) e X-Chuvas-Evento (id único anti-replay). "
+                f"A assinatura expira em {TTL_ASSINATURA_DIAS} dias."
             ),
         }
 
     @app.delete("/v1/webhooks/assinaturas/{assinatura_id}")
     def remover_assinatura(
-        assinatura_id: str, x_api_key: str | None = Header(default=None)
+        assinatura_id: str,
+        request: Request,
+        x_api_key: str | None = Security(_CHAVE_HEADER),
     ) -> dict[str, Any]:
-        exigir_chave(x_api_key)
-        if not assinaturas.remover(assinatura_id):
+        dono = exigir_escrita(request, x_api_key)
+        if not assinaturas.remover(assinatura_id, dono):
             raise HTTPException(status_code=404, detail="assinatura não encontrada")
+        log.info("assinatura_removida id=%s", assinatura_id)
         return {"removida": True, "id": assinatura_id}
 
     @app.post("/v1/webhooks/teste/{assinatura_id}")
     def testar_webhook(
-        assinatura_id: str, x_api_key: str | None = Header(default=None)
+        assinatura_id: str,
+        request: Request,
+        x_api_key: str | None = Security(_CHAVE_HEADER),
     ) -> dict[str, Any]:
-        """Monta o payload de teste assinado (não entrega: sem rede de saída aqui)."""
-        exigir_chave(x_api_key)
-        alvo = next((a for a in assinaturas.listar() if a["id"] == assinatura_id), None)
+        """Monta o payload de teste assinado com o segredo DA ASSINATURA
+        (não entrega: sem rede de saída aqui)."""
+        dono = exigir_escrita(request, x_api_key)
+        alvo = assinaturas.obter(assinatura_id, dono)
         if alvo is None:
             raise HTTPException(status_code=404, detail="assinatura não encontrada")
+        segredo = decifrar_segredo(chave_cifra, alvo["segredo_cifrado"])
+        if segredo is None:
+            raise HTTPException(
+                status_code=503, detail="segredo da assinatura ilegível; recrie a assinatura"
+            )
         evento = {
             "evento": "alerta.teste",
-            "id": secrets.token_hex(8),
+            "id": secrets.token_hex(16),
             "dados_de_exemplo": True,
             "mensagem": "Entrega de teste do chuvas-alerta-api (não é alerta real).",
         }
         corpo = json.dumps(evento, ensure_ascii=False, separators=(",", ":")).encode()
-        segredo = cfg.webhook_secret or "segredo-de-teste-sem-valor"
         return {
             "url": alvo["url"],
             "headers": {
@@ -350,4 +671,5 @@ def create_app(config: Config | None = None) -> FastAPI:
             "aviso": "Payload montado e assinado; a entrega HTTP é feita pelo seu despachante.",
         }
 
+    app.add_middleware(ProtecoesASGI, cfg=cfg, limite=limite)
     return app

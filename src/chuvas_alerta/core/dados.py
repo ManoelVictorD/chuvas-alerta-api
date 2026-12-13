@@ -24,6 +24,39 @@ UFS = frozenset(
     "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split()
 )
 
+# Código IBGE da UF = 2 primeiros dígitos do código IBGE do município.
+# É assim que o filtro por UF cobre a fonte real inteira (município do
+# interior incluído), sem depender da lista de exemplo (auditoria B7).
+UF_CODIGO_IBGE = {
+    "RO": "11",
+    "AC": "12",
+    "AM": "13",
+    "RR": "14",
+    "PA": "15",
+    "AP": "16",
+    "TO": "17",
+    "MA": "21",
+    "PI": "22",
+    "CE": "23",
+    "RN": "24",
+    "PB": "25",
+    "PE": "26",
+    "AL": "27",
+    "SE": "28",
+    "BA": "29",
+    "MG": "31",
+    "ES": "32",
+    "RJ": "33",
+    "SP": "35",
+    "PR": "41",
+    "SC": "42",
+    "RS": "43",
+    "MS": "50",
+    "MT": "51",
+    "GO": "52",
+    "DF": "53",
+}
+
 
 @dataclass(frozen=True)
 class Municipio:
@@ -33,7 +66,10 @@ class Municipio:
     faixa_cep: tuple[str, str]  # prefixos de 5 dígitos, inclusivos
 
 
-# Municípios cobertos pelo dataset de exemplo (faixas de CEP públicas).
+# Municípios cobertos pelo dataset de exemplo. Faixas de CEP DA CAPITAL
+# (não da região metropolitana — B7: 61600 é Caucaia/CE, não Fortaleza;
+# 88100 é São José/SC, não Florianópolis). CEP de município vizinho cai
+# fora da cobertura e a resposta diz isso, em vez de atribuir à capital.
 MUNICIPIOS: tuple[Municipio, ...] = (
     Municipio("Belo Horizonte", "MG", "3106200", ("30000", "31999")),
     Municipio("São Paulo", "SP", "3550308", ("01000", "05999")),
@@ -42,9 +78,9 @@ MUNICIPIOS: tuple[Municipio, ...] = (
     Municipio("Porto Alegre", "RS", "4314902", ("90000", "91999")),
     Municipio("Salvador", "BA", "2927408", ("40000", "42599")),
     Municipio("Recife", "PE", "2611606", ("50000", "52999")),
-    Municipio("Fortaleza", "CE", "2304400", ("60000", "61999")),
+    Municipio("Fortaleza", "CE", "2304400", ("60000", "61599")),
     Municipio("Goiânia", "GO", "5208707", ("74000", "74899")),
-    Municipio("Florianópolis", "SC", "4205407", ("88000", "88999")),
+    Municipio("Florianópolis", "SC", "4205407", ("88000", "88099")),
 )
 
 

@@ -21,29 +21,26 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PYTHONPATH=/app/src
 
-# Atualiza os pacotes do SO e o pip/setuptools da base: o setuptools da
-# imagem tem CVE-2025-47273 (HIGH) e o pip 25.0.1 tem CVEs próprias —
-# ambos atualizados aqui, antes do requirements. E remove os wheels
-# empacotados do ensurepip (setuptools 70.3.0 e pip 25.0.1): o Trivy
-# lê o METADATA deles e os sinaliza mesmo depois do upgrade do
-# site-packages — e eles nunca são usados em runtime (não há criação
-# de venv nem instalação de pacotes dentro do container). Por fim,
-# remove os SBOMs de build que os wheels carregam
-# (pip/_vendor/bom.cdx.json lista setuptools 70.3.0 — a versão do
-# ambiente onde o pip foi construído, não a instalada): o Trivy lê
-# SBOMs encontrados na imagem e sinaliza o pacote como instalado
-# (falso positivo; o instalado é 84.2.1). Nenhum desses arquivos é
-# usado em runtime.
+# Atualiza os pacotes do SO e remove os wheels empacotados do ensurepip
+# (setuptools e pip da base têm CVEs próprias e o Trivy lê o METADATA
+# deles mesmo sem uso em runtime — não há instalação de pacotes dentro
+# do container). Scorecard PinnedDependencies: nada de
+# `pip install --upgrade pip setuptools` sem pin/hash.
 RUN apk update \
     && apk upgrade --no-cache \
-    && pip install --no-cache-dir --upgrade pip setuptools \
-    && rm -rf /usr/local/lib/python3.12/ensurepip/_bundled \
-    && find /usr/local/lib/python3.12/site-packages -name "bom.cdx.json" -delete
+    && rm -rf /usr/local/lib/python3.12/ensurepip/_bundled
 
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# --require-hashes: só artefato com hash conferido entra na imagem.
+# Depois da instalação, pip e setuptools são removidos: nada em runtime
+# instala pacote, e as versões da base têm CVEs que o Trivy reprova.
+# Remove também os SBOMs de build dos wheels (pip/_vendor/bom.cdx.json
+# lista o setuptools do ambiente de build do pip, não o instalado).
+RUN pip install --no-cache-dir --require-hashes -r requirements.txt \
+    && python -m pip uninstall -y pip setuptools \
+    && find /usr/local/lib/python3.12/site-packages -name "bom.cdx.json" -delete
 
 COPY src/ ./src/
 COPY pyproject.toml README.md ./
