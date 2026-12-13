@@ -35,14 +35,29 @@ from chuvas_alerta.core.webhook import (
 AGORA = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
 
 
-def alerta(id="a1", severidade="perigo", inicio="2026-12-13T00:00:00-03:00",
-           fim="2026-12-14T00:00:00-03:00", municipios=("3106200",)):
-    return Alerta(id=id, titulo="Chuva", tipo="chuvas_intensas", severidade=severidade,
-                  fonte_orgao="INMET", inicio=inicio, fim=fim, municipios=municipios,
-                  descricao="d", exemplo=False)
+def alerta(
+    id="a1",
+    severidade="perigo",
+    inicio="2026-12-13T00:00:00-03:00",
+    fim="2026-12-14T00:00:00-03:00",
+    municipios=("3106200",),
+):
+    return Alerta(
+        id=id,
+        titulo="Chuva",
+        tipo="chuvas_intensas",
+        severidade=severidade,
+        fonte_orgao="INMET",
+        inicio=inicio,
+        fim=fim,
+        municipios=municipios,
+        descricao="d",
+        exemplo=False,
+    )
 
 
 # --- consulta: vigência e filtros ---
+
 
 def test_situacao_fronteiras_exatas():
     a = alerta(inicio="2026-12-13T09:00:00-03:00", fim="2026-12-13T15:00:00-03:00")
@@ -58,16 +73,22 @@ def test_filtrar_ordena_severidade_e_fim_e_inclui_nao_vigentes():
         alerta("fraco", "perigo_potencial", fim="2026-12-13T20:00:00-03:00"),
         alerta("forte-longe", "grande_perigo", fim="2026-12-20T00:00:00-03:00"),
         alerta("forte-perto", "grande_perigo", fim="2026-12-14T00:00:00-03:00"),
-        alerta("futuro", "grande_perigo", inicio="2027-01-01T00:00:00-03:00",
-               fim="2027-01-02T00:00:00-03:00"),
+        alerta(
+            "futuro",
+            "grande_perigo",
+            inicio="2027-01-01T00:00:00-03:00",
+            fim="2027-01-02T00:00:00-03:00",
+        ),
     ]
     vigentes = filtrar(alertas, agora=AGORA)
     assert [a["id"] for a in vigentes] == ["forte-perto", "forte-longe", "fraco"]
     todos = filtrar(alertas, agora=AGORA, somente_vigentes=False)
     assert "futuro" in [a["id"] for a in todos]
     assert filtrar(alertas, agora=AGORA, severidade_minima="grande_perigo") != []
-    assert all(a["severidade"] == "grande_perigo"
-               for a in filtrar(alertas, agora=AGORA, severidade_minima="grande_perigo"))
+    assert all(
+        a["severidade"] == "grande_perigo"
+        for a in filtrar(alertas, agora=AGORA, severidade_minima="grande_perigo")
+    )
 
 
 def test_filtrar_severidade_invalida_e_alerta_quebrado_descartado():
@@ -79,8 +100,12 @@ def test_filtrar_severidade_invalida_e_alerta_quebrado_descartado():
 
 
 def test_historico_limite_clamp_e_ordem():
-    alertas = [alerta(f"a{i}", inicio=f"2026-12-{10 + i:02d}T00:00:00-03:00",
-                      fim="2026-12-20T00:00:00-03:00") for i in range(5)]
+    alertas = [
+        alerta(
+            f"a{i}", inicio=f"2026-12-{10 + i:02d}T00:00:00-03:00", fim="2026-12-20T00:00:00-03:00"
+        )
+        for i in range(5)
+    ]
     assert len(historico(alertas, agora=AGORA, limite=0)) == 1
     assert len(historico(alertas, agora=AGORA, limite=999)) == 5
     ordem = [a["id"] for a in historico(alertas, agora=AGORA)]
@@ -116,6 +141,7 @@ def test_buscar_municipios_tamanho_e_filtro_uf():
 
 
 # --- webhook: cifra, replay, SSRF ---
+
 
 def test_cifra_segredo_roundtrip_e_adulteracao():
     chave = b"k" * 32
@@ -157,38 +183,56 @@ def test_verificador_capacidade_evicta_mais_antigo():
 
 def test_validar_url_resolver_e_normalizacao():
     ok = lambda host: ["93.184.216.34"]  # noqa: E731
-    assert validar_url_webhook("HTTPS://Exemplo.COM.:443/hook?x=1", resolver=ok) == \
-        "https://exemplo.com/hook?x=1"
+    assert (
+        validar_url_webhook("HTTPS://Exemplo.COM.:443/hook?x=1", resolver=ok)
+        == "https://exemplo.com/hook?x=1"
+    )
     assert validar_url_webhook("https://exemplo.com", resolver=ok) == "https://exemplo.com/"
     with pytest.raises(EntradaInvalida):
         validar_url_webhook("https://exemplo.com/hook", resolver=lambda h: [])
     with pytest.raises(EntradaInvalida):  # um IP privado entre públicos bloqueia
-        validar_url_webhook("https://exemplo.com/hook",
-                            resolver=lambda h: ["93.184.216.34", "10.0.0.1"])
-    for ruim in ["https://exemplo.com:8443/hook", "https://exemplo.com/hook#frag",
-                 "https://user:pass@exemplo.com/hook", "http://exemplo.com/hook",
-                 "https://foo.local/hook", "https://foo.internal/hook",
-                 "https://localhost/hook", "curta", None]:
+        validar_url_webhook(
+            "https://exemplo.com/hook", resolver=lambda h: ["93.184.216.34", "10.0.0.1"]
+        )
+    for ruim in [
+        "https://exemplo.com:8443/hook",
+        "https://exemplo.com/hook#frag",
+        "https://user:pass@exemplo.com/hook",
+        "http://exemplo.com/hook",
+        "https://foo.local/hook",
+        "https://foo.internal/hook",
+        "https://localhost/hook",
+        "curta",
+        None,
+    ]:
         with pytest.raises(EntradaInvalida):
             validar_url_webhook(ruim, resolver=ok)
 
 
 # --- fonte INMET: conversão defensiva ---
 
+
 def _fonte(itens):
     return lambda url: json.dumps(itens).encode()
 
 
 def test_fonte_cores_severidade_e_municipios():
-    itens = [{
-        "titulo": "Chuvas intensas", "cor": "Vermelho",
-        "inicio": "2026-12-13T00:00:00-03:00", "fim": "2026-12-14T00:00:00-03:00",
-        "municipios": [{"geocode": "3106200"}, 3550308, "3106200", "123", None, {"x": 1}],
-        "id": 12345,
-    }, {
-        "evento": "Tempestade", "severidade": "desconhecida",
-        "data_inicio": "2026-12-13", "data_fim": "2026-12-13",
-    }]
+    itens = [
+        {
+            "titulo": "Chuvas intensas",
+            "cor": "Vermelho",
+            "inicio": "2026-12-13T00:00:00-03:00",
+            "fim": "2026-12-14T00:00:00-03:00",
+            "municipios": [{"geocode": "3106200"}, 3550308, "3106200", "123", None, {"x": 1}],
+            "id": 12345,
+        },
+        {
+            "evento": "Tempestade",
+            "severidade": "desconhecida",
+            "data_inicio": "2026-12-13",
+            "data_fim": "2026-12-13",
+        },
+    ]
     alertas = buscar_alertas_reais(baixar=_fonte(itens))
     assert alertas[0].severidade == "grande_perigo"
     assert alertas[0].municipios == ("3106200", "3550308")  # dedup + inválidos fora
@@ -211,12 +255,15 @@ def test_fonte_formatos_e_falhas():
     with pytest.raises(FonteIndisponivel):  # só item inválido = indisponível
         buscar_alertas_reais(baixar=_fonte([{"sem": "titulo"}, 42, None]))
     # Um válido entre inválidos sobrevive
-    itens = [{"sem": "titulo"}, {"titulo": "Ok", "inicio": "2026-12-13T00:00:00-03:00",
-             "fim": "2026-12-13T00:00:00-03:00"}]
+    itens = [
+        {"sem": "titulo"},
+        {"titulo": "Ok", "inicio": "2026-12-13T00:00:00-03:00", "fim": "2026-12-13T00:00:00-03:00"},
+    ]
     assert len(buscar_alertas_reais(baixar=_fonte(itens))) == 1
 
 
 # --- app: rate limit, assinaturas, endpoints nas bordas ---
+
 
 def test_rate_limit_janela_e_chaves():
     limite = RateLimit(por_minuto=2, max_chaves=3)
@@ -260,41 +307,52 @@ def test_endpoints_bordas(client):
 
 
 def test_webhook_criar_validacoes(client, monkeypatch):
-    monkeypatch.setattr("chuvas_alerta.core.webhook._resolver_padrao",
-                        lambda host: ["93.184.216.34"])
+    monkeypatch.setattr(
+        "chuvas_alerta.core.webhook._resolver_padrao", lambda host: ["93.184.216.34"]
+    )
     base = {"url": "https://exemplo.com/hook"}
     # Sem cep nem uf
     assert client.post("/v1/webhooks/assinaturas", json=base).status_code == 422
     # Severidade inválida
-    r = client.post("/v1/webhooks/assinaturas",
-                    json={**base, "uf": "MG", "severidade_minima": "catastrofe"})
+    r = client.post(
+        "/v1/webhooks/assinaturas", json={**base, "uf": "MG", "severidade_minima": "catastrofe"}
+    )
     assert r.status_code == 422
     # CEP inválido
     r = client.post("/v1/webhooks/assinaturas", json={**base, "cep": "123"})
     assert r.status_code == 422
     # URL curta demais (schema) e campo extra não quebra
-    assert client.post("/v1/webhooks/assinaturas",
-                       json={"url": "https://x", "uf": "MG"}).status_code == 422
+    assert (
+        client.post("/v1/webhooks/assinaturas", json={"url": "https://x", "uf": "MG"}).status_code
+        == 422
+    )
     # Delete/teste de id inexistente = 404 (não vaza existência)
     assert client.delete("/v1/webhooks/assinaturas/naoexiste").status_code == 404
     assert client.post("/v1/webhooks/teste/naoexiste").status_code == 404
 
 
 def test_cors_preflight_escrita_nao_liberado(client):
-    r = client.options("/v1/webhooks/assinaturas", headers={
-        "Origin": "https://site.example",
-        "Access-Control-Request-Method": "POST",
-    })
+    r = client.options(
+        "/v1/webhooks/assinaturas",
+        headers={
+            "Origin": "https://site.example",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
     assert r.headers.get("access-control-allow-origin") is None
-    r = client.options("/v1/alertas", headers={
-        "Origin": "https://site.example",
-        "Access-Control-Request-Method": "GET",
-    })
+    r = client.options(
+        "/v1/alertas",
+        headers={
+            "Origin": "https://site.example",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
     assert r.status_code == 204
     assert r.headers.get("access-control-allow-origin") == "*"
 
 
 # --- config e CLI ---
+
 
 def test_config_booleanos_e_inteiros(monkeypatch):
     monkeypatch.setenv("CHUVAS_ENV", "dev")

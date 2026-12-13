@@ -365,7 +365,7 @@ def create_app(config: Config | None = None) -> FastAPI:
     # em memória, então nada sobrevive ao restart de qualquer forma.
     material = cfg.webhook_secret or cfg.api_key
     chave_cifra = (
-        hashlib.scrypt(material.encode(), salt=b'chuvas-alerta-api/v1', n=2**14, r=8, p=1, dklen=32)
+        hashlib.scrypt(material.encode(), salt=b"chuvas-alerta-api/v1", n=2**14, r=8, p=1, dklen=32)
         if material
         else secrets.token_bytes(32)
     )
@@ -416,7 +416,9 @@ def create_app(config: Config | None = None) -> FastAPI:
             if not hmac.compare_digest(x_api_key or "", cfg.api_key):
                 log.warning("auth_falha ip=%s rota=%s", cliente, request.url.path)
                 raise HTTPException(status_code=401, detail="chave de API inválida ou ausente")
-            return hmac.new(b'chuvas-dono/v1', cfg.api_key.encode(), hashlib.sha256).hexdigest()
+            return hashlib.scrypt(
+                cfg.api_key.encode(), salt=b"chuvas-dono/v1", n=2**14, r=8, p=1, dklen=32
+            ).hex()
         # Sem chave: só dev explícito + loopback (o CLI local escuta em
         # 127.0.0.1). Qualquer outro caso: escrita desligada.
         try:
@@ -608,7 +610,12 @@ def create_app(config: Config | None = None) -> FastAPI:
                 "dono": dono,
             }
         )
-        log.info("assinatura_criada id=%s uf=%s cep=%s", item["id"], sigla, cep8)
+        log.info(
+            "assinatura_criada id=%s uf=%s cep=%s",
+            item["id"],
+            (sigla or "").replace("\r", "").replace("\n", ""),
+            (cep8 or "").replace("\r", "").replace("\n", ""),
+        )
         expira = datetime.fromtimestamp(item["expira_em_ts"], tz=timezone.utc)
         return {
             "id": item["id"],

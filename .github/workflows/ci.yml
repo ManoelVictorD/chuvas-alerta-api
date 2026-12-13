@@ -280,7 +280,7 @@ jobs:
       - name: Gerar SBOM
         run: |
           pipx install cyclonedx-bom==9.0.2
-          cyclonedx-py requirements -i requirements.txt -o sbom.json
+          cyclonedx-py requirements requirements.txt -o sbom.json
       - name: Publicar SBOM
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
