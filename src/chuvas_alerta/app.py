@@ -635,7 +635,8 @@ def create_app(config: Config | None = None) -> FastAPI:
         dono = exigir_escrita(request, x_api_key)
         if not assinaturas.remover(assinatura_id, dono):
             raise HTTPException(status_code=404, detail="assinatura não encontrada")
-        log.info("assinatura_removida id=%s", assinatura_id.replace("\n", " ").replace("\r", " ")[:64])
+        seguro = assinatura_id.replace("\n", " ").replace("\r", " ")[:64]
+        log.info("assinatura_removida id=%s", seguro)
         return {"removida": True, "id": assinatura_id}
 
     @app.post("/v1/webhooks/teste/{assinatura_id}")
