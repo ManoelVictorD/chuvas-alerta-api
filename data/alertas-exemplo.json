@@ -1,0 +1,199 @@
+{
+  "dataset": "exemplo-2026-12-13.1",
+  "dados_de_exemplo": true,
+  "aviso": "Alertas FICTÍCIOS de demonstração. Não são alertas reais do INMET nem da Defesa Civil.",
+  "severidades": {
+    "perigo_potencial": "Perigo potencial (amarelo)",
+    "perigo": "Perigo (laranja)",
+    "grande_perigo": "Grande perigo (vermelho)"
+  },
+  "municipios": [
+    {
+      "nome": "Belo Horizonte",
+      "uf": "MG",
+      "codigo_ibge": "3106200",
+      "faixa_cep": [
+        "30000",
+        "31999"
+      ]
+    },
+    {
+      "nome": "São Paulo",
+      "uf": "SP",
+      "codigo_ibge": "3550308",
+      "faixa_cep": [
+        "01000",
+        "05999"
+      ]
+    },
+    {
+      "nome": "Rio de Janeiro",
+      "uf": "RJ",
+      "codigo_ibge": "3304557",
+      "faixa_cep": [
+        "20000",
+        "23799"
+      ]
+    },
+    {
+      "nome": "Curitiba",
+      "uf": "PR",
+      "codigo_ibge": "4106902",
+      "faixa_cep": [
+        "80000",
+        "82999"
+      ]
+    },
+    {
+      "nome": "Porto Alegre",
+      "uf": "RS",
+      "codigo_ibge": "4314902",
+      "faixa_cep": [
+        "90000",
+        "91999"
+      ]
+    },
+    {
+      "nome": "Salvador",
+      "uf": "BA",
+      "codigo_ibge": "2927408",
+      "faixa_cep": [
+        "40000",
+        "42599"
+      ]
+    },
+    {
+      "nome": "Recife",
+      "uf": "PE",
+      "codigo_ibge": "2611606",
+      "faixa_cep": [
+        "50000",
+        "52999"
+      ]
+    },
+    {
+      "nome": "Fortaleza",
+      "uf": "CE",
+      "codigo_ibge": "2304400",
+      "faixa_cep": [
+        "60000",
+        "61999"
+      ]
+    },
+    {
+      "nome": "Goiânia",
+      "uf": "GO",
+      "codigo_ibge": "5208707",
+      "faixa_cep": [
+        "74000",
+        "74899"
+      ]
+    },
+    {
+      "nome": "Florianópolis",
+      "uf": "SC",
+      "codigo_ibge": "4205407",
+      "faixa_cep": [
+        "88000",
+        "88999"
+      ]
+    }
+  ],
+  "alertas": [
+    {
+      "id": "exemplo-001",
+      "titulo": "Chuvas intensas (exemplo)",
+      "tipo": "chuvas_intensas",
+      "severidade": "perigo",
+      "severidade_rotulo": "Perigo (laranja)",
+      "fonte_orgao": "INMET (simulado no exemplo)",
+      "inicio": "2026-12-13T00:00:00-03:00",
+      "fim": "2026-12-14T23:59:00-03:00",
+      "situacao": "exemplo",
+      "municipios_ibge": [
+        "3106200",
+        "3550308"
+      ],
+      "descricao": "Alerta fictício de demonstração: chuva forte com risco de alagamentos.",
+      "recomendacoes": [
+        "Evite enfrentar o mau tempo e áreas alagadas.",
+        "Não se abrigue debaixo de árvores em rajadas de vento.",
+        "Em emergência, ligue 199 (Defesa Civil) ou 193 (Bombeiros)."
+      ],
+      "chuva_estimada": "30 a 60 mm/h ou 50 a 100 mm/dia (valores de exemplo)",
+      "dados_de_exemplo": true
+    },
+    {
+      "id": "exemplo-002",
+      "titulo": "Tempestade (exemplo)",
+      "tipo": "tempestade",
+      "severidade": "perigo_potencial",
+      "severidade_rotulo": "Perigo potencial (amarelo)",
+      "fonte_orgao": "INMET (simulado no exemplo)",
+      "inicio": "2026-12-13T00:00:00-03:00",
+      "fim": "2026-12-13T23:59:00-03:00",
+      "situacao": "exemplo",
+      "municipios_ibge": [
+        "3304557",
+        "4106902",
+        "4205407"
+      ],
+      "descricao": "Alerta fictício de demonstração: tempestade com granizo possível.",
+      "recomendacoes": [
+        "Evite enfrentar o mau tempo e áreas alagadas.",
+        "Não se abrigue debaixo de árvores em rajadas de vento.",
+        "Em emergência, ligue 199 (Defesa Civil) ou 193 (Bombeiros)."
+      ],
+      "chuva_estimada": "20 a 30 mm/h ou até 50 mm/dia (valores de exemplo)",
+      "dados_de_exemplo": true
+    },
+    {
+      "id": "exemplo-003",
+      "titulo": "Acumulado de chuva (exemplo)",
+      "tipo": "acumulado_chuva",
+      "severidade": "grande_perigo",
+      "severidade_rotulo": "Grande perigo (vermelho)",
+      "fonte_orgao": "Defesa Civil (simulada no exemplo)",
+      "inicio": "2026-12-12T00:00:00-03:00",
+      "fim": "2026-12-15T23:59:00-03:00",
+      "situacao": "exemplo",
+      "municipios_ibge": [
+        "2611606",
+        "2927408"
+      ],
+      "descricao": "Alerta fictício de demonstração: acumulado alto, risco de deslizamento.",
+      "recomendacoes": [
+        "Evite enfrentar o mau tempo e áreas alagadas.",
+        "Não se abrigue debaixo de árvores em rajadas de vento.",
+        "Em emergência, ligue 199 (Defesa Civil) ou 193 (Bombeiros).",
+        "Observe sinais de deslizamento em encostas e saia do local se houver risco."
+      ],
+      "chuva_estimada": "acima de 100 mm/dia (valor de exemplo)",
+      "dados_de_exemplo": true
+    },
+    {
+      "id": "exemplo-004",
+      "titulo": "Vendaval (exemplo, já encerrado)",
+      "tipo": "vendaval",
+      "severidade": "perigo_potencial",
+      "severidade_rotulo": "Perigo potencial (amarelo)",
+      "fonte_orgao": "INMET (simulado no exemplo)",
+      "inicio": "2026-12-01T00:00:00-03:00",
+      "fim": "2026-12-02T23:59:00-03:00",
+      "situacao": "exemplo",
+      "municipios_ibge": [
+        "4314902",
+        "5208707",
+        "2304400"
+      ],
+      "descricao": "Alerta fictício encerrado, mantido para demonstrar o histórico.",
+      "recomendacoes": [
+        "Evite enfrentar o mau tempo e áreas alagadas.",
+        "Não se abrigue debaixo de árvores em rajadas de vento.",
+        "Em emergência, ligue 199 (Defesa Civil) ou 193 (Bombeiros)."
+      ],
+      "chuva_estimada": "",
+      "dados_de_exemplo": true
+    }
+  ]
+}

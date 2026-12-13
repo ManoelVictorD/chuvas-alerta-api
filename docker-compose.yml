@@ -1,0 +1,13 @@
+services:
+  chuvas-alerta-api:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      CHUVAS_ENV: prod
+      CHUVAS_API_KEY: ${CHUVAS_API_KEY:?defina CHUVAS_API_KEY}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

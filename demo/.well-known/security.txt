@@ -1,0 +1,4 @@
+Contact: mailto:victorduarterabelo@gmail.com
+Expires: 2027-12-13T03:00:00.000Z
+Preferred-Languages: pt, en
+Policy: https://github.com/ManoelVictorD/chuvas-alerta-api/blob/main/SECURITY.md

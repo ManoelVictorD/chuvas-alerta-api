@@ -1,0 +1,46 @@
+# Dependabot — atualizações semanais de dependências Python, de
+# GitHub Actions e da imagem Docker. PRs passam pelo dependency-review
+# (bloqueante). O ecossistema docker existe para manter o digest da
+# imagem base do Dockerfile atualizado (Scorecard Pinned-Dependencies).
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: America/Sao_Paulo
+    # Cooldown: espera 7 dias antes de propor uma versão recém-lançada
+    # (evita puxar release com bug; exigido pelo Semgrep supply-chain).
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: America/Sao_Paulo
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: America/Sao_Paulo
+    # Cooldown: igual aos demais ecossistemas — esperar 7 dias antes de
+    # propor uma imagem recém-publicada (exigido pelo Semgrep).
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies

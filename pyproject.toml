@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chuvas-alerta-api"
+version = "1.0.0"
+description = "API livre de alertas de chuva (INMET + Defesa Civil) por CEP, município e UF, com severidade, vigência, histórico e webhook assinado."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+authors = [{ name = "Manoel Victor Duarte", email = "victorduarterabelo@gmail.com" }]
+keywords = ["chuva", "alerta", "inmet", "defesa-civil", "cep", "api", "fastapi", "webhook"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Security",
+]
+dependencies = [
+    "fastapi==0.167.0",
+    "uvicorn[standard]==0.56.0",
+    "pydantic==2.14.4",
+]
+
+[project.scripts]
+chuvas-alerta-api = "chuvas_alerta.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/ManoelVictorD/chuvas-alerta-api"
+Repository = "https://github.com/ManoelVictorD/chuvas-alerta-api"
+Issues = "https://github.com/ManoelVictorD/chuvas-alerta-api/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "S"]
+ignore = ["S110", "S603", "S607"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*.py" = ["S101"]
+"fuzz/*.py" = ["S101"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

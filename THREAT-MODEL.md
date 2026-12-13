@@ -1,0 +1,34 @@
+# Threat Model — chuvas-alerta-api
+
+## Ativos
+- Integridade dos alertas (ninguém pode injetar alerta falso nem fazer
+  exemplo passar por real).
+- Segredos: chave de API, segredo de webhook de cada assinatura.
+- A rede interna de quem hospeda (webhook não pode virar SSRF).
+- Disponibilidade da API (rate limit) e do site de demonstração.
+
+## Ameaças e controles
+| Ameaça | Controle |
+|---|---|
+| Alerta de exemplo confundido com real | `dados_de_exemplo: true`, `fonte`, aviso em toda resposta e na demo; IDs `exemplo-*` |
+| SSRF via URL de webhook | HTTPS, porta 443, sem credenciais, host público, DNS resolvido e todos os IPs conferidos (privado/loopback/link-local/metadados recusados) |
+| DNS rebinding | IPs conferidos na validação; quem entrega deve reconferir na conexão (documentado) |
+| Replay de entrega | Timestamp na assinatura (janela 5 min) + id de evento único registrado no verificador |
+| Forja de entrega | HMAC-SHA256 com segredo por assinatura, comparação em tempo constante |
+| Vazamento de segredo | Segredo mostrado uma vez, guardado só como hash SHA-256; nada em log |
+| Fonte externa comprometida/lenta | Allowlist de host oficial, timeout 8 s, teto 2 MB, parsing defensivo, cache 5 min, fallback rotulado |
+| Abuso/DoS | Rate limit por IP, teto de corpo (413), teto de assinaturas, paginação do histórico |
+| Injeção via CEP/município | Validação estrita (regex/formato), sem SQL, saída JSON escapada; demo usa textContent |
+| XSS na demo | CSP `default-src 'self'`, sem recursos externos, frame-buster, console silencioso (A39) |
+| Supply chain | Deps fixadas, pip-audit/Trivy/Socket, Actions por SHA + actions.lock, Gitleaks/TruffleHog |
+
+## Fora de escopo
+- Entrega HTTP do webhook (despachante do hospedeiro, que deve reconferir o
+  DNS na conexão e não seguir redirect para host privado).
+- Persistência das assinaturas (memória nesta versão; troque por banco com
+  as mesmas validações).
+- Precisão meteorológica: a fonte oficial é o INMET/Defesa Civil.
+
+## Resposta a incidente
+Revogar `CHUVAS_API_KEY`/segredos afetados, girar assinaturas, publicar
+correção com changelog e avisar pelo SECURITY.md (PVR/e-mail).

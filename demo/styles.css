@@ -1,0 +1,105 @@
+/* chuvas-alerta-api — identidade própria: grafite + azul-céu + vermelho-alerta. */
+:root {
+  --grafite: #23272e;
+  --grafite-claro: #2f353d;
+  --grafite-borda: #454e59;
+  --ceu: #38bdf8;
+  --ceu-claro: #7dd3fc;
+  --alerta: #dc2626;
+  --laranja: #ea580c;
+  --amarelo: #eab308;
+  --texto: #e8edf2;
+  --texto-suave: #a7b3c0;
+  --fundo: #171a1f;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--fundo); color: var(--texto);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif; line-height: 1.55;
+}
+.mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 0.92em; }
+.topo {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+  flex-wrap: wrap; padding: 1.2rem 5vw; background: var(--grafite);
+  border-bottom: 3px solid var(--ceu);
+}
+.marca { display: flex; gap: 0.9rem; align-items: center; }
+.selo {
+  font-size: 1.8rem; background: var(--grafite-claro); border: 2px solid var(--ceu);
+  border-radius: 12px; padding: 0.35rem 0.6rem;
+}
+h1 { margin: 0; font-size: 1.7rem; letter-spacing: 0.01em; }
+.marca p { margin: 0.1rem 0 0; color: var(--ceu-claro); }
+.contadores { display: flex; gap: 1.6rem; text-align: center; }
+.contadores strong { display: block; font-size: 1.5rem; color: var(--ceu); }
+.contadores span { font-size: 0.78rem; color: var(--texto-suave); }
+.faixa-exemplo {
+  background: #3a1414; border-bottom: 2px solid var(--alerta);
+  padding: 0.8rem 5vw; font-size: 0.95rem;
+}
+main { padding: 1.4rem 5vw 2rem; max-width: 1180px; margin: 0 auto; }
+.painel {
+  background: var(--grafite); border: 1px solid var(--grafite-borda);
+  border-radius: 14px; padding: 1.2rem 1.4rem;
+}
+.painel-cabecalho {
+  display: flex; justify-content: space-between; align-items: baseline;
+  flex-wrap: wrap; gap: 0.5rem;
+}
+.painel-cabecalho h2 { margin: 0; }
+#rota-atual { color: var(--ceu-claro); }
+.grade-form {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.9rem; align-items: end; margin-top: 1rem;
+}
+.rotulo { display: block; font-size: 0.85rem; color: var(--texto-suave); margin-bottom: 0.3rem; }
+input, select {
+  width: 100%; padding: 0.6rem 0.7rem; border-radius: 8px;
+  border: 1px solid var(--grafite-borda); background: var(--grafite-claro);
+  color: var(--texto); font-size: 1rem;
+}
+button {
+  padding: 0.65rem 1.2rem; border-radius: 8px; border: 0; cursor: pointer;
+  background: var(--ceu); color: #0b1c26; font-weight: 700; font-size: 1rem;
+}
+button:hover { background: var(--ceu-claro); }
+.atalhos { margin-top: 0.9rem; display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+.atalhos button {
+  background: var(--grafite-claro); color: var(--ceu-claro);
+  border: 1px solid var(--grafite-borda); font-weight: 600; padding: 0.4rem 0.8rem;
+}
+.mensagem { min-height: 1.4em; color: var(--ceu-claro); }
+.resultados { display: grid; gap: 0.9rem; }
+.cartao {
+  background: var(--grafite-claro); border-radius: 10px; padding: 1rem 1.1rem;
+  border-left: 6px solid var(--ceu);
+}
+.cartao.perigo_potencial { border-left-color: var(--amarelo); }
+.cartao.perigo { border-left-color: var(--laranja); }
+.cartao.grande_perigo { border-left-color: var(--alerta); }
+.cartao h3 { margin: 0 0 0.3rem; }
+.etiqueta {
+  display: inline-block; padding: 0.12rem 0.6rem; border-radius: 999px;
+  font-size: 0.78rem; font-weight: 700; background: var(--grafite); color: var(--ceu-claro);
+  border: 1px solid var(--grafite-borda); margin-right: 0.4rem;
+}
+.etiqueta.exemplo { color: #fca5a5; border-color: var(--alerta); }
+.cartao p { margin: 0.4rem 0; }
+.cartao ul { margin: 0.4rem 0 0; padding-left: 1.2rem; color: var(--texto-suave); }
+.json {
+  background: #101317; border: 1px solid var(--grafite-borda); border-radius: 10px;
+  padding: 1rem; overflow: auto; max-height: 380px; font-size: 0.85rem;
+}
+.explicacao {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem; margin-top: 1.4rem;
+}
+.explicacao article {
+  background: var(--grafite); border: 1px solid var(--grafite-borda);
+  border-radius: 14px; padding: 1rem 1.2rem;
+}
+.explicacao h2 { margin-top: 0; color: var(--ceu-claro); font-size: 1.15rem; }
+.lista-endpoints { padding-left: 1.1rem; }
+a { color: var(--ceu); }
+.nota { color: var(--texto-suave); font-size: 0.9rem; }
+footer { text-align: center; color: var(--texto-suave); padding: 1.2rem 5vw 2rem; }
