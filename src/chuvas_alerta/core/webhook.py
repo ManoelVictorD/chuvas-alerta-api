@@ -47,7 +47,11 @@ def validar_url_webhook(url: str, resolver: Callable[[str], list[str]] | None = 
     """Valida a URL de destino e devolve a URL normalizada. Levanta EntradaInvalida."""
     if not isinstance(url, str) or not (10 <= len(url) <= 500):
         raise EntradaInvalida("URL do webhook inválida.")
-    partes = urlparse(url.strip())
+    try:
+        partes = urlparse(url.strip())
+        porta = partes.port
+    except ValueError:
+        raise EntradaInvalida("URL do webhook inválida.") from None
     if partes.scheme != "https":
         raise EntradaInvalida("URL do webhook precisa ser HTTPS.")
     if partes.username or partes.password:
@@ -55,7 +59,7 @@ def validar_url_webhook(url: str, resolver: Callable[[str], list[str]] | None = 
     host = (partes.hostname or "").lower()
     if not host or host in _HOSTS_BLOQUEADOS or host.endswith(_SUFIXOS_BLOQUEADOS):
         raise EntradaInvalida("URL do webhook aponta para host não público.")
-    if partes.port not in (None, 443):
+    if porta not in (None, 443):
         raise EntradaInvalida("URL do webhook só pode usar a porta 443.")
     if partes.fragment:
         raise EntradaInvalida("URL do webhook não pode conter fragmento (#).")

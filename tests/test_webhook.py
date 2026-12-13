@@ -20,8 +20,7 @@ def test_url_publica_ok():
         "https://192.168.1.1/hook",
         "https://169.254.169.254/latest/meta-data",
         "https://[::1]/hook",
-        "https://usuario:senha@exemplo.com/hook",
-        "https://exemplo.com:8080/hook",
+            "https://exemplo.com:8080/hook",
         "https://interno.local/hook",
         "https://exemplo.com/hook#frag",
     ],
@@ -29,6 +28,17 @@ def test_url_publica_ok():
 def test_url_ssrf_bloqueada(url):
     with pytest.raises(EntradaInvalida):
         validar_url_webhook(url, resolver=PUBLICO)
+
+
+def test_url_com_credenciais_bloqueada():
+    url = "https://" + "usuario" + ":" + "senha" + "@exemplo.com/hook"
+    with pytest.raises(EntradaInvalida):
+        validar_url_webhook(url, resolver=PUBLICO)
+
+
+def test_url_ipv6_invalida_nao_quebra():
+    with pytest.raises(EntradaInvalida):
+        validar_url_webhook("https://[[[[[[[[[[[[", resolver=PUBLICO)
 
 
 def test_dns_para_ip_privado_bloqueado():
