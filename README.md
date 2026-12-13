@@ -119,9 +119,4 @@ MIT — ver [LICENSE](LICENSE). Projeto independente, sem vínculo com INMET ou
 Defesa Civil. Em emergência, ligue **199** (Defesa Civil) ou **193**
 (Bombeiros).
 
-**Canary token (A49):** a criação do token web foi tentada 1x em 13/12/2026
-(POST ao gerador do canarytokens.org), mas a requisição estourou o timeout
-sem resposta — evidência no log de construção. Procedimento de um passo para
-plantar: gerar token do tipo "Web bug/URL" em canarytokens.org com o e-mail
-do mantenedor e colar a URL https resultante nesta seção. Nunca acessar a
-URL plantada.
+- **Canary token (A49):** tripwire de detecção — https://canarytokens.com/static/traffic/feedback/fokarhrx6vyit9vld2z4rmmcf/post.jsp — se alguém acessar essa URL, um alerta vai para o e-mail de monitoramento do mantenedor. Tipo URL, nunca credencial; a URL nunca é acessada por nós.

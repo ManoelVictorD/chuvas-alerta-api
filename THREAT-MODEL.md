@@ -32,3 +32,5 @@
 ## Resposta a incidente
 Revogar `CHUVAS_API_KEY`/segredos afetados, girar assinaturas, publicar
 correção com changelog e avisar pelo SECURITY.md (PVR/e-mail).
+
+- **Canary token (A49) PLANTADA 13/12/2026:** https://canarytokens.com/static/traffic/feedback/fokarhrx6vyit9vld2z4rmmcf/post.jsp — alerta para o e-mail de monitoramento do mantenedor se acessada. Tipo URL (nunca credencial); nunca acessada por nós.
