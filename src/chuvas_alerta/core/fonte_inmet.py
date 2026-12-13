@@ -40,7 +40,9 @@ def _baixar(url: str) -> bytes:  # pragma: no cover - rede real
     requisicao = urllib.request.Request(  # noqa: S310 - host validado na allowlist
         url, headers={"Accept": "application/json", "User-Agent": "chuvas-alerta-api/1.0"}
     )
-    with urllib.request.urlopen(requisicao, timeout=TIMEOUT_SEGUNDOS) as resposta:  # noqa: S310
+    with urllib.request.urlopen(  # noqa: S310  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- host validado na allowlist oficial antes da chamada
+        requisicao, timeout=TIMEOUT_SEGUNDOS
+    ) as resposta:
         return resposta.read(MAX_BYTES + 1)
 
 

@@ -20,7 +20,7 @@ def test_url_publica_ok():
         "https://192.168.1.1/hook",
         "https://169.254.169.254/latest/meta-data",
         "https://[::1]/hook",
-            "https://exemplo.com:8080/hook",
+        "https://exemplo.com:8080/hook",
         "https://interno.local/hook",
         "https://exemplo.com/hook#frag",
     ],
