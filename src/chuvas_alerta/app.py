@@ -365,7 +365,9 @@ def create_app(config: Config | None = None) -> FastAPI:
     # em memória, então nada sobrevive ao restart de qualquer forma.
     material = cfg.webhook_secret or cfg.api_key
     chave_cifra = (
-        hashlib.sha256(material.encode()).digest() if material else secrets.token_bytes(32)
+        hashlib.scrypt(material.encode(), salt=b'chuvas-alerta-api/v1', n=2**14, r=8, p=1, dklen=32)
+        if material
+        else secrets.token_bytes(32)
     )
     cache: dict[str, Any] = {"quando": 0.0, "alertas": None, "fonte": "exemplo"}
     cache_lock = Lock()
@@ -414,7 +416,7 @@ def create_app(config: Config | None = None) -> FastAPI:
             if not hmac.compare_digest(x_api_key or "", cfg.api_key):
                 log.warning("auth_falha ip=%s rota=%s", cliente, request.url.path)
                 raise HTTPException(status_code=401, detail="chave de API inválida ou ausente")
-            return hashlib.sha256(cfg.api_key.encode()).hexdigest()
+            return hmac.new(b'chuvas-dono/v1', cfg.api_key.encode(), hashlib.sha256).hexdigest()
         # Sem chave: só dev explícito + loopback (o CLI local escuta em
         # 127.0.0.1). Qualquer outro caso: escrita desligada.
         try:
@@ -633,7 +635,7 @@ def create_app(config: Config | None = None) -> FastAPI:
         dono = exigir_escrita(request, x_api_key)
         if not assinaturas.remover(assinatura_id, dono):
             raise HTTPException(status_code=404, detail="assinatura não encontrada")
-        log.info("assinatura_removida id=%s", assinatura_id)
+        log.info("assinatura_removida id=%s", assinatura_id.replace("\n", " ").replace("\r", " ")[:64])
         return {"removida": True, "id": assinatura_id}
 
     @app.post("/v1/webhooks/teste/{assinatura_id}")
