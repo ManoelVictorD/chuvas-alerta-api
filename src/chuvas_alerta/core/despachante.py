@@ -83,14 +83,24 @@ def _transporte_https_fixado(url: str, corpo: bytes, headers: dict[str, str]) ->
     if not ips_publicos:
         raise EntradaInvalida("URL do webhook resolve para endereço não público (SSRF).")
     ultimo_erro: Exception | None = None
+    # Contexto verificador explícito: create_default_context() exige
+    # certificado válido (CERT_REQUIRED) e confere o hostname
+    # (check_hostname=True) — provado aqui, não presumido. É o que torna
+    # o HTTPSConnection abaixo seguro: a regra do Semgrep mira o uso
+    # histórico sem verificação (pré-PEP 476); aqui a verificação é
+    # obrigatória e o socket é fixado no IP público já validado
+    # (anti-SSRF/rebinding), com SNI e certificado para o host original.
+    contexto = ssl.create_default_context()
+    if contexto.verify_mode != ssl.CERT_REQUIRED or not contexto.check_hostname:
+        raise EntradaInvalida("contexto TLS sem verificação de certificado/hostname.")
     for ip in ips_publicos:
-        conexao = http.client.HTTPSConnection(
-            host, 443, timeout=TIMEOUT_SEGUNDOS, context=ssl.create_default_context()
+        conexao = http.client.HTTPSConnection(  # noqa: E501 # nosemgrep: python.lang.security.audit.httpsconnection-detected.httpsconnection-detected -- contexto verificador provado acima, socket fixado no IP validado
+            host, 443, timeout=TIMEOUT_SEGUNDOS, context=contexto
         )
         try:
             # Conecta no IP validado, mas TLS/SNI/certificado para o host.
             bruto = socket.create_connection((ip, 443), timeout=TIMEOUT_SEGUNDOS)
-            conexao.sock = conexao._context.wrap_socket(bruto, server_hostname=host)  # noqa: SLF001
+            conexao.sock = contexto.wrap_socket(bruto, server_hostname=host)
             conexao.request("POST", caminho, body=corpo, headers=headers)
             resposta = conexao.getresponse()
             resposta.read(MAX_RESPOSTA_BYTES + 1)  # teto; corpo descartado
