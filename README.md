@@ -28,7 +28,7 @@ documentado.
 | `GET /v1/municipios` · `GET /v1/severidades` | Cobertura e escala de severidade |
 | `POST /v1/webhooks/assinaturas` | Assina CEP/UF → webhook (segredo mostrado 1 vez) |
 | `DELETE /v1/webhooks/assinaturas/{id}` | Cancela a assinatura |
-| `POST /v1/webhooks/teste/{id}` | Monta payload de teste assinado |
+| `POST /v1/webhooks/teste/{id}` | Enfileira entrega de teste assinada no despachante |
 | `GET /openapi.json` · `GET /docs` · `GET /health` | OpenAPI, documentação local (sem CDN; desligada fora de dev por padrão), saúde |
 
 Severidades (escala do INMET): `perigo_potencial` (amarelo), `perigo`
@@ -54,10 +54,22 @@ Cada entrega leva:
 - `X-Chuvas-Assinatura: t=<unix>,v1=<HMAC-SHA256 de "<timestamp>.<corpo>">`
 - `X-Chuvas-Evento: <id único>` (anti-replay junto da janela de 5 minutos)
 
+A entrega é feita pelo despachante embutido (`core/despachante.py`): fila
+limitada, worker, retry com backoff exponencial e teto de tentativas
+(4xx definitivo não repete), assinatura HMAC refeita a cada tentativa e
+`X-Chuvas-Evento` estável para o receptor deduplicar. Alerta real novo
+(na renovação do cache da fonte) gera evento `alerta.novo` para cada
+assinatura que casa UF/CEP e severidade mínima. Limite honesto: fila e
+assinaturas são em memória — restart perde eventos enfileirados.
+Em `dev` o despacho vem desligado (ligue com `CHUVAS_WEBHOOK_DESPACHO=true`);
+fora de dev vem ligado.
+
 O destino é validado contra SSRF: só HTTPS público, porta 443, sem
 credenciais na URL, e o host não pode resolver para endereço não global
 (privado, loopback, link-local, CGNAT 100.64.0.0/10, metadados de nuvem,
-formas que embutem IPv4). O segredo de cada assinatura é devolvido uma
+formas que embutem IPv4) — e revalidado a cada entrega, com a conexão
+fixada no IP validado (SNI/certificado para o host original, sem
+redirect), fechando DNS rebinding entre validar e conectar. O segredo de cada assinatura é devolvido uma
 vez, guardado cifrado no servidor e é ele que assina cada entrega e o
 payload de teste. Assinatura tem dono (a chave que criou), quota de 50
 por chave e expira em 30 dias. O verificador de referência está em
@@ -67,7 +79,10 @@ Leitura é pública com CORS aberto (`GET`, sem credenciais) — frontend de
 terceiros pode consumir. A chave `X-API-Key` protege só a escrita de
 webhook. Sem `CHUVAS_API_KEY`, a escrita fica desligada (503), salvo
 `CHUVAS_ENV=dev` explícito com cliente em loopback; `prod`/`production`
-sem chave nem sobe (fail-closed).
+sem chave nem sobe (fail-closed) — e chave fraca também não: em produção
+`CHUVAS_API_KEY` (e `CHUVAS_WEBHOOK_SECRET`, se definido) exigem pelo
+menos 32 caracteres aleatórios, sem espaços. Gere com
+`python3 -c "import secrets; print(secrets.token_urlsafe(32))"`.
 
 ## Como rodar
 
@@ -84,7 +99,11 @@ Configuração por ambiente (ver `.env.example`): `CHUVAS_API_KEY`
 `CHUVAS_ENV` o padrão é production), `CHUVAS_WEBHOOK_SECRET` (chave de
 cifra dos segredos de webhook em repouso), `CHUVAS_FONTE_REAL=true` para
 buscar o INMET, `CHUVAS_RATE_LIMIT_PER_MINUTE`, `CHUVAS_DOCS` (padrão:
-ligado só em dev).
+ligado só em dev), `CHUVAS_WEBHOOK_DESPACHO` (padrão: ligado fora de dev).
+Toda resposta de alertas traz `idade_segundos`, `stale` e `degradado`:
+dado real em cache após falha da fonte é sinalizado com a idade real
+(o carimbo nunca é renovado em falha) e vira `degradado` acima do teto
+de idade; sem dado real, volta o exemplo rotulado.
 
 Cobertura: CEP e busca por nome cobrem os 10 municípios do dataset de
 exemplo, com a faixa de CEP da capital (não da região metropolitana —
@@ -104,6 +123,8 @@ src/chuvas_alerta/
   core/dados.py     dataset de EXEMPLO versionado + municípios/faixas de CEP
   core/consulta.py  CEP/UF/município, severidade, vigência, histórico
   core/webhook.py   anti-SSRF, HMAC, anti-replay
+  core/despachante.py  fila + retry + entrega HTTPS com IP fixado
+  core/cache.py     cache single-flight fora do lock, idade/stale
   core/fonte_inmet.py  cliente real da fonte oficial (allowlist de host)
 data/alertas-exemplo.json   dataset de exemplo versionado (rotulado)
 demo/               explorador estático (GitHub Pages, console silencioso)
@@ -125,7 +146,7 @@ SHA com `actions.lock` (transitivas incluídas).
 ## Próximos passos / Roadmap
 
 - Persistência das assinaturas (banco) mantendo dono/TTL/quota atuais.
-- Despachante de entrega do webhook com reconferência de DNS na conexão.
+- Persistência da fila do despachante (hoje em memória, como as assinaturas).
 - Base completa de municípios (CEP → IBGE) para cobertura nacional por
   CEP/nome, não só por UF.
 - Renovação programada do dataset de exemplo.
@@ -149,3 +170,5 @@ Defesa Civil. Em emergência, ligue **199** (Defesa Civil) ou **193**
 (Bombeiros).
 
 - **Canary token (A49):** tripwire de detecção — https://canarytokens.com/static/traffic/feedback/fokarhrx6vyit9vld2z4rmmcf/post.jsp — se alguém acessar essa URL, um alerta vai para o e-mail de monitoramento do mantenedor. Tipo URL, nunca credencial; a URL nunca é acessada por nós.
+
+Matriz de camadas de testes (baseline A65): [docs/MATRIZ-TESTES.md](docs/MATRIZ-TESTES.md).

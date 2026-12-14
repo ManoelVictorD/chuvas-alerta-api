@@ -191,7 +191,7 @@ def test_b6_docs_local_sem_cdn(client):
 
 def test_b6_docs_desligado_em_producao(monkeypatch):
     monkeypatch.setenv("CHUVAS_ENV", "production")
-    monkeypatch.setenv("CHUVAS_API_KEY", "chave-de-teste")
+    monkeypatch.setenv("CHUVAS_API_KEY", "kX9mQ2vLp7Rt4Zw8Nb3Hs6Yd1Fc5Gj0Ua")  # forte (14/12)
     monkeypatch.delenv("CHUVAS_DOCS", raising=False)
     cfg = Config.do_ambiente()
     assert cfg.docs is False

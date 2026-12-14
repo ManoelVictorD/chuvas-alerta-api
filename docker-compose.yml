@@ -5,7 +5,10 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       CHUVAS_ENV: prod
-      CHUVAS_API_KEY: ${CHUVAS_API_KEY:?defina CHUVAS_API_KEY}
+      # Obrigatória e forte (>=32 caracteres aleatórios, sem espaços) —
+      # o compose FALHA se não estiver definida no ambiente/.env local
+      # (nunca versionado). Gere: python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+      CHUVAS_API_KEY: ${CHUVAS_API_KEY:?defina CHUVAS_API_KEY forte no .env local}
     read_only: true
     cap_drop:
       - ALL

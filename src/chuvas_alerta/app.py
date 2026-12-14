@@ -45,8 +45,17 @@ from .core.consulta import (
     normalizar_cep,
     normalizar_uf,
 )
-from .core.dados import ALERTAS_EXEMPLO, MUNICIPIOS, ROTULO_SEVERIDADE, VERSAO_DATASET
-from .core.fonte_inmet import FonteIndisponivel, buscar_alertas_reais
+from .core.cache import CacheAlertas, ResultadoCache
+from .core.dados import (
+    ALERTAS_EXEMPLO,
+    MUNICIPIOS,
+    PESO_SEVERIDADE,
+    ROTULO_SEVERIDADE,
+    UF_CODIGO_IBGE,
+    VERSAO_DATASET,
+)
+from .core.despachante import DespachanteWebhook
+from .core.fonte_inmet import buscar_alertas_reais
 from .core.webhook import assinar, cifrar_segredo, decifrar_segredo, validar_url_webhook
 
 log = logging.getLogger("chuvas_alerta")
@@ -163,6 +172,12 @@ class Assinaturas:
             if item is None or not hmac.compare_digest(item["dono"], dono):
                 return None  # de outro dono = não existe (não vaza existência)
             return item
+
+    def listar(self) -> list[dict[str, Any]]:
+        """Instantâneo das assinaturas vivas (para o despachante)."""
+        with self._lock:
+            self._expirar(time.time())
+            return list(self._itens.values())
 
     def remover(self, assinatura_id: str, dono: str) -> bool:
         with self._lock:
@@ -369,44 +384,98 @@ def create_app(config: Config | None = None) -> FastAPI:
         if material
         else secrets.token_bytes(32)
     )
-    cache: dict[str, Any] = {"quando": 0.0, "alertas": None, "fonte": "exemplo"}
-    cache_lock = Lock()
+    cache = CacheAlertas(list(ALERTAS_EXEMPLO))
+    despachante = DespachanteWebhook()
+    despacho_ativo = cfg.webhook_despacho if cfg.webhook_despacho is not None else not cfg.dev
+    app.state.despachante = despachante
+    app.state.cache_alertas = cache
 
-    def obter_alertas() -> tuple[list, str]:
-        """(alertas, fonte) — fonte real com cache de 5 min e lock
-        (sem stampede), stale em falha, senão exemplo rotulado."""
-        if not cfg.usar_fonte_real:
-            return list(ALERTAS_EXEMPLO), "exemplo"
-        if time.monotonic() - cache["quando"] < 300 and cache["alertas"] is not None:
-            return cache["alertas"], cache["fonte"]
-        with cache_lock:
-            if time.monotonic() - cache["quando"] < 300 and cache["alertas"] is not None:
-                return cache["alertas"], cache["fonte"]
-            try:
-                reais = buscar_alertas_reais(cfg.fonte_url)
-                cache.update(quando=time.monotonic(), alertas=reais, fonte="inmet")
-                return reais, "inmet"
-            except FonteIndisponivel:
-                if cache["alertas"] is not None and cache["fonte"] == "inmet":
-                    cache["quando"] = time.monotonic()  # stale-while-revalidate
-                    return cache["alertas"], "inmet"
-                cache.update(
-                    quando=time.monotonic(), alertas=list(ALERTAS_EXEMPLO), fonte="exemplo"
+    def _disparar_webhooks(novos: list) -> None:
+        """Alerta real novo -> evento enfileirado para cada assinatura que
+        casa (UF por prefixo IBGE ou município do CEP, severidade mínima).
+        Teto por assinatura por busca; fila cheia conta perda no despachante."""
+        if not despacho_ativo or not novos:
+            return
+        for assinatura in assinaturas.listar():
+            segredo = decifrar_segredo(chave_cifra, assinatura["segredo_cifrado"])
+            if segredo is None:
+                continue
+            prefixo = UF_CODIGO_IBGE.get(assinatura["uf"] or "")
+            mun = municipio_por_cep(assinatura["cep"]) if assinatura["cep"] else None
+            enviados = 0
+            for alerta in novos:
+                if enviados >= 20:
+                    break
+                if PESO_SEVERIDADE.get(alerta.severidade, 0) < PESO_SEVERIDADE.get(
+                    assinatura["severidade_minima"], 1
+                ):
+                    continue
+                casa_uf = prefixo is not None and any(
+                    codigo.startswith(prefixo) for codigo in alerta.municipios
                 )
-                return list(ALERTAS_EXEMPLO), "exemplo"
+                casa_cep = mun is not None and mun.codigo_ibge in alerta.municipios
+                if not (casa_uf or casa_cep):
+                    continue
+                evento_id = secrets.token_hex(16)
+                despachante.enfileirar_evento(
+                    url=assinatura["url"],
+                    segredo=segredo,
+                    evento_id=evento_id,
+                    dados={
+                        "evento": "alerta.novo",
+                        "id": evento_id,
+                        "assinatura_id": assinatura["id"],
+                        "dados_de_exemplo": False,
+                        "alerta": alerta.para_dict("vigente"),
+                    },
+                )
+                enviados += 1
 
-    def envelope(alertas: list[dict], fonte: str, **extra: Any) -> dict[str, Any]:
+    def obter_alertas() -> ResultadoCache:
+        """Cache com idade/stale/degradado (14/12): busca fora do lock,
+        dado velho sinalizado, carimbo nunca renovado em falha."""
+        if not cfg.usar_fonte_real:
+            return ResultadoCache(
+                alertas=list(ALERTAS_EXEMPLO),
+                fonte="exemplo",
+                idade_segundos=None,
+                stale=False,
+                degradado=False,
+            )
+        resultado = cache.obter(lambda: buscar_alertas_reais(cfg.fonte_url))
+        if resultado.novos:
+            _disparar_webhooks(resultado.novos)
+        return resultado
+
+    def envelope(resultado: ResultadoCache, alertas: list[dict], **extra: Any) -> dict[str, Any]:
         corpo: dict[str, Any] = {
-            "fonte": fonte,
-            "dados_de_exemplo": fonte == "exemplo",
+            "fonte": resultado.fonte,
+            "dados_de_exemplo": resultado.fonte == "exemplo",
+            # Idade/stale/degradado sempre presentes (14/12, importante 2):
+            # dado real velho nunca se apresenta como fresco.
+            "idade_segundos": resultado.idade_segundos,
+            "stale": resultado.stale,
+            "degradado": resultado.degradado,
             "quantidade": len(alertas),
             "alertas": alertas,
             "cobertura": COBERTURA,
             **extra,
         }
-        if fonte == "exemplo":
+        if resultado.fonte == "exemplo":
             corpo["aviso"] = AVISO_EXEMPLO
             corpo["dataset"] = VERSAO_DATASET
+            if resultado.degradado:
+                corpo["aviso_fonte"] = (
+                    "Fonte real indisponível nesta instância agora; "
+                    "mostrando o exemplo rotulado, nunca dado real velho "
+                    "como se fosse atual."
+                )
+        elif resultado.stale:
+            corpo["aviso_fonte"] = (
+                f"Fonte real sem atualização há {resultado.idade_segundos}s; "
+                "dado em cache sinalizado como stale"
+                + (" e degradado (acima do teto de idade)." if resultado.degradado else ".")
+            )
         return corpo
 
     def exigir_escrita(request: Request, x_api_key: str | None) -> str:
@@ -499,9 +568,10 @@ def create_app(config: Config | None = None) -> FastAPI:
         severidade_minima: str | None = Query(default=None, max_length=30),
     ) -> dict[str, Any]:
         sigla = normalizar_uf(uf) if uf else None
-        todos, fonte = obter_alertas()
+        resultado = obter_alertas()
+        todos = resultado.alertas
         return envelope(
-            filtrar(todos, uf=sigla, severidade_minima=severidade_minima), fonte, uf=sigla
+            resultado, filtrar(todos, uf=sigla, severidade_minima=severidade_minima), uf=sigla
         )
 
     @app.get("/v1/alertas/cep/{cep}")
@@ -509,10 +579,10 @@ def create_app(config: Config | None = None) -> FastAPI:
         cep8 = normalizar_cep(cep)
         mun = municipio_por_cep(cep8)
         if mun is None:
-            todos, fonte = obter_alertas()
+            resultado = obter_alertas()
             return envelope(
+                resultado,
                 [],
-                fonte,
                 cep=cep8,
                 municipio=None,
                 mensagem=(
@@ -521,10 +591,11 @@ def create_app(config: Config | None = None) -> FastAPI:
                     "consulte o INMET e cadastre o CEP no SMS 40199 da Defesa Civil."
                 ),
             )
-        todos, fonte = obter_alertas()
+        resultado = obter_alertas()
+        todos = resultado.alertas
         return envelope(
+            resultado,
             filtrar(todos, municipio_ibge=mun.codigo_ibge),
-            fonte,
             cep=cep8,
             municipio={"nome": mun.nome, "uf": mun.uf, "codigo_ibge": mun.codigo_ibge},
         )
@@ -544,7 +615,8 @@ def create_app(config: Config | None = None) -> FastAPI:
                     "cobre a fonte real inteira, e confira nome/UF"
                 ),
             )
-        todos, fonte = obter_alertas()
+        resultado_cache = obter_alertas()
+        todos = resultado_cache.alertas
         resultado: list[dict] = []
         vistos: set[str] = set()
         for mun in achados:
@@ -553,8 +625,8 @@ def create_app(config: Config | None = None) -> FastAPI:
                     vistos.add(alerta["id"])
                     resultado.append(alerta)
         return envelope(
+            resultado_cache,
             resultado,
-            fonte,
             municipios=[
                 {"nome": m.nome, "uf": m.uf, "codigo_ibge": m.codigo_ibge} for m in achados
             ],
@@ -564,8 +636,9 @@ def create_app(config: Config | None = None) -> FastAPI:
     def historico_endpoint(
         limite_q: int = Query(default=50, ge=1, le=200, alias="limite"),
     ) -> dict[str, Any]:
-        todos, fonte = obter_alertas()
-        return envelope(historico(todos, limite=limite_q), fonte)
+        resultado = obter_alertas()
+        todos = resultado.alertas
+        return envelope(resultado, historico(todos, limite=limite_q))
 
     @app.get("/v1/municipios")
     def municipios() -> dict[str, Any]:
@@ -652,8 +725,8 @@ def create_app(config: Config | None = None) -> FastAPI:
         request: Request,
         x_api_key: str | None = Security(_CHAVE_HEADER),
     ) -> dict[str, Any]:
-        """Monta o payload de teste assinado com o segredo DA ASSINATURA
-        (não entrega: sem rede de saída aqui)."""
+        """Monta o payload de teste assinado com o segredo DA ASSINATURA e
+        ENFILEIRA a entrega real no despachante (fila + retry + HMAC)."""
         dono = exigir_escrita(request, x_api_key)
         alvo = assinaturas.obter(assinatura_id, dono)
         if alvo is None:
@@ -670,7 +743,15 @@ def create_app(config: Config | None = None) -> FastAPI:
             "mensagem": "Entrega de teste do chuvas-alerta-api (não é alerta real).",
         }
         corpo = json.dumps(evento, ensure_ascii=False, separators=(",", ":")).encode()
+        if despacho_ativo:
+            enfileirado = despachante.enfileirar_evento(
+                url=alvo["url"], segredo=segredo, evento_id=evento["id"], dados=evento
+            )
+            entrega = "enfileirada" if enfileirado else "fila_cheia"
+        else:
+            entrega = "desativada_neste_ambiente"
         return {
+            "entrega": entrega,
             "url": alvo["url"],
             "headers": {
                 "Content-Type": "application/json",
@@ -678,7 +759,12 @@ def create_app(config: Config | None = None) -> FastAPI:
                 "X-Chuvas-Evento": evento["id"],
             },
             "corpo": evento,
-            "aviso": "Payload montado e assinado; a entrega HTTP é feita pelo seu despachante.",
+            "aviso": (
+                "Payload assinado e entrega enfileirada no despachante "
+                "(retry com backoff; X-Chuvas-Evento estável entre tentativas)."
+                if entrega == "enfileirada"
+                else "Payload assinado; entrega não enfileirada: " + entrega + "."
+            ),
         }
 
     app.add_middleware(ProtecoesASGI, cfg=cfg, limite=limite)
