@@ -91,6 +91,7 @@ def _transporte_https_fixado(url: str, corpo: bytes, headers: dict[str, str]) ->
     # obrigatória e o socket é fixado no IP público já validado
     # (anti-SSRF/rebinding), com SNI e certificado para o host original.
     contexto = ssl.create_default_context()
+    contexto.minimum_version = ssl.TLSVersion.TLSv1_2
     if contexto.verify_mode != ssl.CERT_REQUIRED or not contexto.check_hostname:
         raise EntradaInvalida("contexto TLS sem verificação de certificado/hostname.")
     for ip in ips_publicos:
