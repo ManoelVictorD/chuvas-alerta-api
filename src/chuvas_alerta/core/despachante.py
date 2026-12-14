@@ -197,9 +197,7 @@ class DespachanteWebhook:
             if 400 <= status < 500 and status not in (408, 429):
                 break
             if tentativa < self._max_tentativas:
-                espera = min(
-                    BACKOFF_TETO_SEGUNDOS, self._backoff_base * (2 ** (tentativa - 1))
-                )
+                espera = min(BACKOFF_TETO_SEGUNDOS, self._backoff_base * (2 ** (tentativa - 1)))
                 self._dormir(espera + random.uniform(0, espera * 0.25))  # noqa: S311 - jitter
         with self._lock:
             self._contadores["falhas"] += 1

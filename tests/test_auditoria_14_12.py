@@ -62,8 +62,9 @@ class _Alerta:
 
 def test_cache_stale_sinalizado_e_carimbo_nao_renova():
     relogio = [1000.0]
-    cache = CacheAlertas([_Alerta("ex")], ttl=300, degradado_apos=1800,
-                         backoff_falha=60, relogio=lambda: relogio[0])
+    cache = CacheAlertas(
+        [_Alerta("ex")], ttl=300, degradado_apos=1800, backoff_falha=60, relogio=lambda: relogio[0]
+    )
     ok = cache.obter(lambda: [_Alerta("real-1")])
     assert (ok.fonte, ok.stale, ok.degradado, ok.idade_segundos) == ("inmet", False, False, 0)
     assert [a.id for a in ok.novos] == ["real-1"]
@@ -125,12 +126,13 @@ def test_despachante_entrega_com_hmac_e_retry():
         tentativas.append((url, corpo, dict(headers)))
         return 500 if len(tentativas) < 3 else 200
 
-    desp = DespachanteWebhook(transporte=transporte, backoff_base=0.001,
-                              dormir=lambda _s: None)
+    desp = DespachanteWebhook(transporte=transporte, backoff_base=0.001, dormir=lambda _s: None)
     segredo = secrets.token_urlsafe(32)
     assert desp.enfileirar_evento(
-        url="https://exemplo.com/hook", segredo=segredo,
-        evento_id="evt-1", dados={"evento": "alerta.novo"},
+        url="https://exemplo.com/hook",
+        segredo=segredo,
+        evento_id="evt-1",
+        dados={"evento": "alerta.novo"},
     )
     assert desp.aguardar(5)
     desp.parar()
@@ -149,8 +151,7 @@ def test_despachante_4xx_nao_repete_e_fila_cheia_descarta():
         transporte=lambda u, c, h: chamadas.append(1) or 404,
         dormir=lambda _s: None,
     )
-    desp.enfileirar_evento(url="https://exemplo.com/h", segredo="s" * 40,
-                           evento_id="e1", dados={})
+    desp.enfileirar_evento(url="https://exemplo.com/h", segredo="s" * 40, evento_id="e1", dados={})
     assert desp.aguardar(5)
     desp.parar()
     assert len(chamadas) == 1
@@ -158,16 +159,20 @@ def test_despachante_4xx_nao_repete_e_fila_cheia_descarta():
 
     bloqueado = threading.Event()
     desp2 = DespachanteWebhook(
-        transporte=lambda u, c, h: bloqueado.wait(5) or 200, max_fila=1,
+        transporte=lambda u, c, h: bloqueado.wait(5) or 200,
+        max_fila=1,
         dormir=lambda _s: None,
     )
-    assert desp2.enfileirar_evento(url="https://exemplo.com/h", segredo="s" * 40,
-                                   evento_id="a", dados={})
+    assert desp2.enfileirar_evento(
+        url="https://exemplo.com/h", segredo="s" * 40, evento_id="a", dados={}
+    )
     time.sleep(0.1)  # worker pegou o 1º e está bloqueado no transporte
-    assert desp2.enfileirar_evento(url="https://exemplo.com/h", segredo="s" * 40,
-                                   evento_id="b", dados={})
-    assert not desp2.enfileirar_evento(url="https://exemplo.com/h", segredo="s" * 40,
-                                       evento_id="c", dados={})  # fila cheia
+    assert desp2.enfileirar_evento(
+        url="https://exemplo.com/h", segredo="s" * 40, evento_id="b", dados={}
+    )
+    assert not desp2.enfileirar_evento(
+        url="https://exemplo.com/h", segredo="s" * 40, evento_id="c", dados={}
+    )  # fila cheia
     bloqueado.set()
     assert desp2.aguardar(5)
     desp2.parar()

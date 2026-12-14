@@ -28,8 +28,19 @@ COMPRIMENTO_MINIMO_CHAVE = 32
 ENTROPIA_MINIMA_BITS = 128.0
 _CARACTERES_DISTINTOS_MINIMO = 12
 _FRACOS_CONHECIDOS = (
-    "changeme", "change-me", "placeholder", "troque", "senha", "password",
-    "exemplo", "example", "teste", "test", "admin", "segredo", "secret",
+    "changeme",
+    "change-me",
+    "placeholder",
+    "troque",
+    "senha",
+    "password",
+    "exemplo",
+    "example",
+    "teste",
+    "test",
+    "admin",
+    "segredo",
+    "secret",
 )
 
 
@@ -58,8 +69,8 @@ def _exigir_chave_forte(nome: str, valor: str) -> None:
         raise RuntimeError(
             f"{nome} fraca demais para produção (fail-closed): exige pelo "
             f"menos {COMPRIMENTO_MINIMO_CHAVE} caracteres aleatórios, sem "
-            "espaços. Gere com: python3 -c \"import secrets; "
-            'print(secrets.token_urlsafe(32))\"'
+            'espaços. Gere com: python3 -c "import secrets; '
+            'print(secrets.token_urlsafe(32))"'
         )
 
 

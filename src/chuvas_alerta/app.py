@@ -36,6 +36,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import __version__
 from .config import Config
+from .core.cache import CacheAlertas, ResultadoCache
 from .core.consulta import (
     EntradaInvalida,
     buscar_municipios,
@@ -45,7 +46,6 @@ from .core.consulta import (
     normalizar_cep,
     normalizar_uf,
 )
-from .core.cache import CacheAlertas, ResultadoCache
 from .core.dados import (
     ALERTAS_EXEMPLO,
     MUNICIPIOS,
