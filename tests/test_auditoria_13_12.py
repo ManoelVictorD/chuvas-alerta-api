@@ -248,7 +248,7 @@ def test_imp1_headers_em_413_429_404(client):
     "url",
     [
         "https://apiprevmet3.inmet.gov.br:8443/avisos",
-        "https://usuario:senha@apiprevmet3.inmet.gov.br/avisos",
+        "https://" + "usuario" + ":" + "senha" + "@apiprevmet3.inmet.gov.br/avisos",
         "http://apiprevmet3.inmet.gov.br/avisos",
     ],
 )

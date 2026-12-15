@@ -482,7 +482,7 @@ def create_app(config: Config | None = None) -> FastAPI:
         """Fail-closed (B5). Devolve o dono (hash da chave ou do IP em dev)."""
         cliente = request.client.host if request.client else ""
         if cfg.api_key:
-            if not hmac.compare_digest(x_api_key or "", cfg.api_key):
+            if not hmac.compare_digest((x_api_key or "").encode(), cfg.api_key.encode()):
                 log.warning("auth_falha ip=%s rota=%s", cliente, request.url.path)
                 raise HTTPException(status_code=401, detail="chave de API inválida ou ausente")
             return hashlib.scrypt(

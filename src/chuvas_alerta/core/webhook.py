@@ -190,7 +190,7 @@ class VerificadorWebhook:
         if abs(momento - ts) > JANELA_REPLAY_SEGUNDOS:
             return False
         esperado = assinar(self._segredo, corpo, ts).split("v1=", 1)[1]
-        if not hmac.compare_digest(partes.get("v1", ""), esperado):
+        if not hmac.compare_digest(partes.get("v1", "").encode(), esperado.encode()):
             return False
         if evento_id in self._vistos:
             return False  # replay: mesmo evento entregue de novo
