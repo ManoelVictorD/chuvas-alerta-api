@@ -241,7 +241,17 @@ jobs:
         # Roda mesmo se o scan de filesystem falhar: os dois resultados
         # são independentes e ambos interessam.
         if: always()
-        run: docker build -t chuvas-alerta-api:ci .
+        # Retry com espera: o Docker Hub devolve 401/429 transitório no
+        # pull da imagem base (IP compartilhado do runner) — 16/12/2026
+        # o build falhou só na autenticação do registry. Falha real de
+        # Dockerfile falha nas 6 tentativas e reprova igual.
+        run: |
+          for tentativa in 1 2 3 4 5 6; do
+            if docker build -t chuvas-alerta-api:ci .; then exit 0; fi
+            echo "docker build falhou (tentativa /6); aguardando 45s"
+            sleep 45
+          done
+          exit 1
       - name: Scan da imagem Docker (HIGH/CRITICAL)
         if: always()
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
