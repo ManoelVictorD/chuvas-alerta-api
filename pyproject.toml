@@ -48,3 +48,11 @@ ignore = ["S110", "S603", "S607"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["src/chuvas_alerta"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 86
+show_missing = true

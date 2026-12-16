@@ -46,7 +46,9 @@ jobs:
       - run: pip install --require-hashes -r requirements-dev.txt
       - run: ruff check .
       - run: ruff format --check .
-      - run: python -m pytest -q
+      - run: |
+          python -m coverage run -m pytest -q
+          python -m coverage report
       # Auditoria do ambiente instalado (cobre as transitivas também).
       - run: pip-audit
       - name: CLI demo (smoke test)
@@ -286,3 +288,28 @@ jobs:
         with:
           name: sbom
           path: sbom.json
+
+  performance-budget:
+    name: Performance budget (bytes + load, piso A86)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.24.0
+          cache: npm
+          cache-dependency-path: tools-elevacao/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: tools-elevacao
+      - name: Confirmar Chrome pré-instalado no runner
+        run: |
+          command -v google-chrome || command -v chromium || command -v chromium-browser || { echo "Chrome/Chromium não encontrado no runner"; exit 1; }
+      - name: Performance budget (bytes + load)
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node scripts/performance-budget.mjs
