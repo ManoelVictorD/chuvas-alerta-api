@@ -103,3 +103,10 @@ button:hover { background: var(--ceu-claro); }
 a { color: var(--ceu); }
 .nota { color: var(--texto-suave); font-size: 0.9rem; }
 footer { text-align: center; color: var(--texto-suave); padding: 1.2rem 5vw 2rem; }
+
+/* Personalidade onda 3 (16/12/2026): nuvem de chuva — direção própria, fora do esqueleto repetido. */
+body{background-image:repeating-linear-gradient(45deg,#07598510 0 10px,transparent 10px 20px)}
+h1,h2{font-family:inherit;letter-spacing:-.02em}
+section,article,.card,.cartao{border-radius:16px}
+button,.botao{border-radius:16px}
+header{border-bottom:4px solid #075985}
