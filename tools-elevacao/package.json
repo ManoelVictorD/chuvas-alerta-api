@@ -4,6 +4,7 @@
   "private": true,
   "description": "Ferramenta de performance budget (playwright-core) — onda 11.",
   "devDependencies": {
+    "axe-core": "4.14.1",
     "playwright-core": "1.65.2"
   }
 }

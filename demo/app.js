@@ -72,8 +72,12 @@ function mostrar(rota, filtro, extra) {
     linha.appendChild(texto("span", "etiqueta", a.fonte_orgao));
     cartao.appendChild(linha);
     cartao.appendChild(texto("p", "", a.descricao));
+    var fmtData = function (iso) {
+      var d = new Date(iso);
+      return isNaN(d.getTime()) ? iso : d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    };
     cartao.appendChild(texto("p", "mono",
-      "Vigência (exemplo): " + a.inicio + " até " + a.fim +
+      "Vigência (exemplo): " + fmtData(a.inicio) + " até " + fmtData(a.fim) +
       (a.chuva_estimada ? " · Chuva: " + a.chuva_estimada : "")));
     var lista = document.createElement("ul");
     a.recomendacoes.forEach(function (r) { lista.appendChild(texto("li", "", r)); });
@@ -159,7 +163,9 @@ fetch("demo-data.json")
     mostrar("GET /v1/alertas", {}, { uf: null });
     consultas = 0;
     el("contador-consultas").textContent = "0";
+    document.getElementById("carregando-inicial")?.remove();
   })
   .catch(function () {
     el("mensagem").textContent = "Não foi possível carregar o dataset de exemplo.";
+    document.getElementById("carregando-inicial")?.remove();
   });

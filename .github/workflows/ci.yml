@@ -45,6 +45,10 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - run: pip install --require-hashes -r requirements-dev.txt
       - run: ruff check .
+      - name: Typecheck (mypy, A107)
+        run: |
+          pip install mypy==1.19.0
+          mypy src
       - run: ruff format --check .
       - run: |
           python -m coverage run -m pytest -q
@@ -323,3 +327,14 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node scripts/performance-budget.mjs
+      - name: QA visual 3 viewports + console zero + estados (1440/768/390)
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node scripts/visual-qa-check.mjs --serve demo --tools-dir tools-elevacao
+      - name: Publicar screenshots divergentes (revisão visual)
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: visual-actual-chuvas-alerta-api
+          path: visual-actual
+          if-no-files-found: ignore

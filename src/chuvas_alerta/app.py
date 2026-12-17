@@ -745,7 +745,7 @@ def create_app(config: Config | None = None) -> FastAPI:
         corpo = json.dumps(evento, ensure_ascii=False, separators=(",", ":")).encode()
         if despacho_ativo:
             enfileirado = despachante.enfileirar_evento(
-                url=alvo["url"], segredo=segredo, evento_id=evento["id"], dados=evento
+                url=alvo["url"], segredo=segredo, evento_id=str(evento["id"]), dados=evento
             )
             entrega = "enfileirada" if enfileirado else "fila_cheia"
         else:
@@ -756,7 +756,7 @@ def create_app(config: Config | None = None) -> FastAPI:
             "headers": {
                 "Content-Type": "application/json",
                 "X-Chuvas-Assinatura": assinar(segredo, corpo),
-                "X-Chuvas-Evento": evento["id"],
+                "X-Chuvas-Evento": str(evento["id"]),
             },
             "corpo": evento,
             "aviso": (

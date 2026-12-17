@@ -23,6 +23,11 @@ dependencies = [
     "pydantic==2.14.4",
 ]
 
+[project.optional-dependencies]
+dev = [
+    "mypy==1.19.0",
+]
+
 [project.scripts]
 chuvas-alerta-api = "chuvas_alerta.cli:main"
 
@@ -56,3 +61,7 @@ branch = true
 [tool.coverage.report]
 fail_under = 86
 show_missing = true
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
