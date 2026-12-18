@@ -1,5 +1,6 @@
 """Teclado em uso (ESP-16): skip link, foco visível, movimento reduzido
 e lang no HTML servido — reprova se regredir."""
+
 from pathlib import Path
 
 HTML = (Path(__file__).resolve().parents[1] / "demo/index.html").read_text(encoding="utf-8")
