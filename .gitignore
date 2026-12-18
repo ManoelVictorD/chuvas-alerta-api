@@ -16,3 +16,8 @@ htmlcov/
 !.env.example
 .DS_Store
 Thumbs.db
+
+# higiene elevação ESP-17
+node_modules/
+coverage/
+.mypy_cache/

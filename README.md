@@ -172,3 +172,11 @@ Defesa Civil. Em emergência, ligue **199** (Defesa Civil) ou **193**
 - **Canary token (A49):** tripwire de detecção — https://canarytokens.com/static/traffic/feedback/fokarhrx6vyit9vld2z4rmmcf/post.jsp — se alguém acessar essa URL, um alerta vai para o e-mail de monitoramento do mantenedor. Tipo URL, nunca credencial; a URL nunca é acessada por nós.
 
 Matriz de camadas de testes (baseline A65): [docs/MATRIZ-TESTES.md](docs/MATRIZ-TESTES.md).
+
+## Como usar
+
+```bash
+python3 -m pip install -r requirements.txt  # quando houver
+```
+
+Testes: rode a suíte do repositório antes de qualquer mudança (comando no `package.json`/CI). Contribuição: veja `CONTRIBUTING.md`.

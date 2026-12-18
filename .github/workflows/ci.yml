@@ -318,7 +318,7 @@ jobs:
           node-version: 24.24.0
           cache: npm
           cache-dependency-path: tools-elevacao/package-lock.json
-      - run: npm ci --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: tools-elevacao
       - name: Confirmar Chrome pré-instalado no runner
         run: |

@@ -33,6 +33,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.gzip import GZipMiddleware
 
 from . import __version__
 from .config import Config
@@ -216,10 +217,11 @@ class ProtecoesASGI:
     """Middleware ASGI puro, o mais externo: garante headers e teto de
     corpo em qualquer caminho, inclusive erro 500 (importante 1, B4)."""
 
-    def __init__(self, app: Any, cfg: Config, limite: RateLimit) -> None:
+    def __init__(self, app: Any, cfg: Config, limite: RateLimit, metricas: dict | None = None) -> None:
         self.app = app
         self.cfg = cfg
         self.limite = limite
+        self.metricas = metricas if metricas is not None else {"requisicoes": 0, "erros5xx": 0}
 
     async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
         if scope["type"] != "http":
@@ -231,9 +233,13 @@ class ProtecoesASGI:
             k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])
         }
         origem = headers_req.get("origin")
+        # Observabilidade (ESP-05/20): request-id propagado/gerado, sem PII.
+        rid_bruto = headers_req.get("x-request-id", "")
+        request_id = rid_bruto if rid_bruto.replace("-", "").isalnum() and len(rid_bruto) <= 64 else secrets.token_hex(8)
+        self.metricas["requisicoes"] += 1
 
         async def responder(status: int, corpo: bytes, extras: dict[str, str]) -> None:
-            cabecalhos = {**_headers_seguranca(path), **extras}
+            cabecalhos = {**_headers_seguranca(path), "x-request-id": request_id, **extras}
             if origem and method in ("GET", "HEAD", "OPTIONS"):
                 cabecalhos["access-control-allow-origin"] = "*"
             await send(
@@ -307,6 +313,10 @@ class ProtecoesASGI:
                 ]
                 if origem and method in ("GET", "HEAD"):
                     novos.append((b"access-control-allow-origin", b"*"))
+                if "x-request-id" not in existentes:
+                    novos.append((b"x-request-id", request_id.encode()))
+                if mensagem.get("status", 200) >= 500:
+                    self.metricas["erros5xx"] += 1
                 mensagem = {**mensagem, "headers": list(mensagem.get("headers", [])) + novos}
             await send(mensagem)
 
@@ -522,6 +532,10 @@ def create_app(config: Config | None = None) -> FastAPI:
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok", "versao": __version__}
+
+    @app.get("/metrics")
+    def metrics() -> dict[str, int]:
+        return dict(app.state.metricas)
 
     @app.get("/")
     def raiz() -> dict[str, Any]:
@@ -767,5 +781,7 @@ def create_app(config: Config | None = None) -> FastAPI:
             ),
         }
 
-    app.add_middleware(ProtecoesASGI, cfg=cfg, limite=limite)
+    app.state.metricas = {"requisicoes": 0, "erros5xx": 0}
+    app.add_middleware(GZipMiddleware, minimum_size=1024)  # ESP-05/15 compressão
+    app.add_middleware(ProtecoesASGI, cfg=cfg, limite=limite, metricas=app.state.metricas)
     return app
