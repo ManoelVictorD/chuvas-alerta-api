@@ -3,7 +3,10 @@ e lang no HTML servido — reprova se regredir."""
 
 from pathlib import Path
 
-HTML = (Path(__file__).resolve().parents[1] / "demo/elevacao-a11y.css").read_text(encoding="utf-8") + (Path(__file__).resolve().parents[1] / "demo/index.html").read_text(encoding="utf-8")
+_RAIZ = Path(__file__).resolve().parents[1]
+HTML = (_RAIZ / "demo/elevacao-a11y.css").read_text(encoding="utf-8") + (
+    _RAIZ / "demo/index.html"
+).read_text(encoding="utf-8")
 
 
 def test_skip_link_e_foco_visivel():
