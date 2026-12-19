@@ -217,7 +217,9 @@ class ProtecoesASGI:
     """Middleware ASGI puro, o mais externo: garante headers e teto de
     corpo em qualquer caminho, inclusive erro 500 (importante 1, B4)."""
 
-    def __init__(self, app: Any, cfg: Config, limite: RateLimit, metricas: dict | None = None) -> None:
+    def __init__(
+        self, app: Any, cfg: Config, limite: RateLimit, metricas: dict | None = None
+    ) -> None:
         self.app = app
         self.cfg = cfg
         self.limite = limite
@@ -235,7 +237,8 @@ class ProtecoesASGI:
         origem = headers_req.get("origin")
         # Observabilidade (ESP-05/20): request-id propagado/gerado, sem PII.
         rid_bruto = headers_req.get("x-request-id", "")
-        request_id = rid_bruto if rid_bruto.replace("-", "").isalnum() and len(rid_bruto) <= 64 else secrets.token_hex(8)
+        rid_valido = rid_bruto.replace("-", "").isalnum() and len(rid_bruto) <= 64
+        request_id = rid_bruto if rid_valido else secrets.token_hex(8)
         self.metricas["requisicoes"] += 1
 
         async def responder(status: int, corpo: bytes, extras: dict[str, str]) -> None:
