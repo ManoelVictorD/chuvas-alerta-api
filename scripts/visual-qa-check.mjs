@@ -12,7 +12,7 @@
 // Atualizar baseline só com revisão visual dos screenshots gerados.
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,22 +67,26 @@ if (!url) {
     let caminho = decodeURIComponent(new URL(req.url, "http://127.0.0.1").pathname);
     if (basePrefix !== "/" && caminho.startsWith(basePrefix)) caminho = "/" + caminho.slice(basePrefix.length);
     if (caminho === "/") caminho = "/" + entry;
-    let rel = normalize(caminho.slice(1));
-    let arquivo = join(dir, rel);
-    // Build com base absoluta: tenta também sem o primeiro segmento.
-    if (!existsSync(arquivo) && rel.includes("/")) {
-      const semBase = join(dir, rel.split("/").slice(1).join("/"));
-      if (existsSync(semBase)) arquivo = semBase;
-    }
-    // Sem TOCTOU (js/file-system-race): abre uma vez e lê do descritor.
-    let conteudo = null;
-    if (arquivo.startsWith(resolve(dir) + sep)) {
+    const rel = normalize(caminho.slice(1));
+    // Sem TOCTOU (js/file-system-race, alerta #33): nenhuma checagem de
+    // existência antes do uso. Abre uma vez com O_NOFOLLOW, confere o
+    // tipo pelo descritor e lê do mesmo fd. Build com base absoluta:
+    // se a abertura falhar, tenta também sem o primeiro segmento.
+    const lerSemRace = (alvo) => {
+      if (!alvo.startsWith(resolve(dir) + sep)) return null;
       let fd;
       try {
-        fd = openSync(arquivo, "r");
-        if (fstatSync(fd).isFile()) conteudo = readFileSync(fd);
-      } catch { conteudo = null; }
+        fd = openSync(alvo, constants.O_RDONLY | constants.O_NOFOLLOW);
+        return fstatSync(fd).isFile() ? readFileSync(fd) : null;
+      } catch { return null; }
       finally { if (fd !== undefined) closeSync(fd); }
+    };
+    let arquivo = join(dir, rel);
+    let conteudo = lerSemRace(arquivo);
+    if (conteudo === null && rel.includes("/")) {
+      const semBase = join(dir, rel.split("/").slice(1).join("/"));
+      conteudo = lerSemRace(semBase);
+      if (conteudo !== null) arquivo = semBase;
     }
     if (conteudo === null) {
       // SPA: rota sem extensão cai no entry; asset ausente é 404 real.
