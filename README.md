@@ -17,6 +17,10 @@ documentado.
 **Demonstração:** https://manoelvictord.github.io/chuvas-alerta-api/
 (explorador da API com consulta simulada no navegador sobre o dataset)
 
+## Captura de tela
+
+![Captura de tela da interface do projeto](tests/visual-baselines/desktop.png)
+
 ## Endpoints
 
 | Método e rota | O que faz |
