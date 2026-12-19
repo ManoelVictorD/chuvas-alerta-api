@@ -12,9 +12,9 @@
 // Atualizar baseline só com revisão visual dos screenshots gerados.
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, extname, join, normalize } from "node:path";
+import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const AXE = true;
@@ -74,7 +74,17 @@ if (!url) {
       const semBase = join(dir, rel.split("/").slice(1).join("/"));
       if (existsSync(semBase)) arquivo = semBase;
     }
-    if (!arquivo.startsWith(dir) || !existsSync(arquivo)) {
+    // Sem TOCTOU (js/file-system-race): abre uma vez e lê do descritor.
+    let conteudo = null;
+    if (arquivo.startsWith(resolve(dir) + sep)) {
+      let fd;
+      try {
+        fd = openSync(arquivo, "r");
+        if (fstatSync(fd).isFile()) conteudo = readFileSync(fd);
+      } catch { conteudo = null; }
+      finally { if (fd !== undefined) closeSync(fd); }
+    }
+    if (conteudo === null) {
       // SPA: rota sem extensão cai no entry; asset ausente é 404 real.
       if (!extname(caminho)) {
         res.writeHead(200, { "content-type": "text/html" });
@@ -83,7 +93,7 @@ if (!url) {
       return;
     }
     res.writeHead(200, { "content-type": MIME[extname(arquivo)] || "application/octet-stream" });
-    res.end(readFileSync(arquivo));
+    res.end(conteudo);
   });
   await new Promise((resolve) => servidor.listen(0, "127.0.0.1", resolve));
   url = `http://127.0.0.1:${servidor.address().port}${basePrefix === "/" ? "/" : basePrefix}`;

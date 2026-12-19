@@ -140,6 +140,10 @@ jobs:
     name: SAST (CodeQL)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, python]
     permissions:
       actions: read
       contents: read
@@ -150,11 +154,13 @@ jobs:
           persist-credentials: false
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934
         with:
-          languages: python
+          languages: ${{ matrix.language }}
           # A19 — suite estendida (não só `security`).
           queries: security-extended
       - uses: github/codeql-action/autobuild@915412ff23e8b7659517e607487dbeae018f2934
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934
+        with:
+          category: "/language:${{ matrix.language }}"
 
   lockfile:
     name: Verificar actions.lock (A34)
