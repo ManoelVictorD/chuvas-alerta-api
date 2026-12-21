@@ -1,0 +1,32 @@
+{
+ "repo": "chuvas-alerta-api",
+ "html": "demo/index.html",
+ "lang": "lang=\"pt-BR\"",
+ "ids": [
+  "botao-consultar",
+  "carregando-inicial",
+  "cep",
+  "contador-alertas",
+  "contador-consultas",
+  "contador-municipios",
+  "conteudo",
+  "json",
+  "mensagem",
+  "municipio",
+  "resultados",
+  "rota-atual",
+  "severidade",
+  "titulo-explorador",
+  "uf"
+ ],
+ "titulos": [
+  "h1:chuvas-alerta-api",
+  "h2:Explorador da API",
+  "h3:Resposta (JSON, como a API devolve)",
+  "h2:Endpoints",
+  "h2:Webhook assinado",
+  "h2:Honestidade de dados"
+ ],
+ "gerado": "2026-12-21",
+ "nota": "snapshot estrutural ESP-14; atualizar so com revisao visual registrada"
+}
