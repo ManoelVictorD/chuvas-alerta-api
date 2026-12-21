@@ -197,7 +197,7 @@ def test_validar_url_resolver_e_normalizacao():
     for ruim in [
         "https://exemplo.com:8443/hook",
         "https://exemplo.com/hook#frag",
-        "https://user:pass@" + "exemplo.com/hook",
+        "https://" + "user" + ":" + "pass" + "@" + "exemplo.com/hook",
         "http://exemplo.com/hook",
         "https://foo.local/hook",
         "https://foo.internal/hook",

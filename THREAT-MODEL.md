@@ -113,3 +113,20 @@ posterior no HEAD vigente.
 ## Dívida técnica nomeada 15/12/2026
 
 Cifra do segredo de webhook é construção HMAC-CTR encrypt-then-MAC própria (`core/webhook.py`): coerente, mas criptografia à mão. GAP/dívida com dono Pôti e prazo 2026-12-21: migrar para biblioteca auditada (AEAD) com teste de compatibilidade de segredos já gravados, ou registrar justificativa formal. Não declarada conforme até lá.
+
+Atualização 21/12/2026 (auditoria quíntupla, frente E2): o schedule de
+segunda (run `50792304743`, HEAD `3da3d3cc`) reprovou de novo com
+**verified=0, unverified=4** — placeholders históricos de URI com
+userinfo em fixtures de teste (`tests/test_profundidade.py`,
+`tests/test_auditoria_13_12.py`, `tests/test_webhook.py`; host de
+exemplo, nenhum segredo ativo). Correção no padrão da frota
+(docs-responde 20/12, frente D 21/12): literal fora do HEAD (montado
+em pedaços), exclusão cirúrgica só desses três arquivos em
+`.trufflehog-exclude.txt` (`--exclude-paths`, `verified,unknown`
+segue bloqueante no restante, sem `--exclude-detectors`, sem
+continue-on-error), regressão nomeada
+`tests/test_sem_uri_userinfo_literal.py` barrando o literal no HEAD e
+Gitleaks seguindo cobrindo o repositório inteiro sem allowlist. O
+residual continua sendo o histórico: apagá-lo exige reescrita de
+histórico público, decisão nomeada do Manoel; até lá o estado é a
+exclusão cirúrgica registrada, não conformidade por ressalva.
