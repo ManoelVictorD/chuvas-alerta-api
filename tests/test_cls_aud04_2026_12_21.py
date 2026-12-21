@@ -5,6 +5,7 @@ containers sem altura reservada e empurravam a seção de explicação
 (CLS 0,222 em 1440px, 0,259 em 768px). Correção: min-height medido
 em .resultados/.json por faixa de largura.
 """
+
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
