@@ -117,3 +117,12 @@ header{border-bottom:4px solid #075985}
 .carregando-inicial::before{content:"";width:1.25rem;height:1.25rem;border-radius:50%;border:3px solid currentColor;border-top-color:transparent;animation:carregando-girar .8s linear infinite}
 @keyframes carregando-girar{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.carregando-inicial::before{animation:none}}
+
+/* AUD-04/CLS 21/12/2026: reserva de altura do estado inicial — os
+   alertas e o JSON entram via fetch e empurravam a seção de explicação
+   (CLS 0,259 em 768px). Alturas medidas da consulta inicial (todos os
+   alertas vigentes do exemplo) em 1440/768/390px. */
+.resultados{min-height:804px}
+.json{min-height:380px}
+@media (max-width:900px){.resultados{min-height:879px}}
+@media (max-width:560px){.resultados{min-height:1644px}}

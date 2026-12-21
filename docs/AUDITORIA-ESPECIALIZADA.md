@@ -58,3 +58,25 @@ mantidos e re-verificados contra o estado atual.
 | AUD-07 Full-stack/contratos | PASSA | Nenhum contrato alterado nesta passada; suíte do repo verde no CI do HEAD resultante. |
 | AUD-08 Arsenal aplicado | PASSA | Classes novas da baseline aplicadas integralmente: matriz CodeQL por linguagem, workflow ativo e padrão anti-race do arsenal. |
 | AUD-09 Cético independente | PASSA | Re-verificação independente: HEAD relido antes do push, CI no HEAD resultante e alertas não-Scorecard conferidos após a publicação. |
+
+## Auditoria especializada 2026-12-21 — Frente G (AUD-04/CLS)
+
+Base auditada: HEAD `0ad2160` (relido ao vivo via API antes do commit).
+Erro (AUD-04): CLS acima de 0,1 — alertas e JSON da consulta inicial entram via fetch em containers sem altura reservada e empurravam a seção de explicação.
+CLS local antes (1440/768/390px): 0,222 / 0,259 / 0,000 (demo/index.html, interface servida nas Pages). Depois: 0,000 / 0,000 / 0,000.
+Correção: min-height medido em .resultados (804/879/1644px por faixa) e .json (380px). Identidade preservada, nenhum conteúdo escondido.
+Regressão: `tests/test_cls_aud04_2026_12_21.py`. Suíte: 130 verdes + 1 skip (pytest). Overflow horizontal 0 e console
+limpo nos três tamanhos; screenshot pós-correção olhado como espectador
+(evidência no workspace do programa, auditoria 2026-12-21-0530).
+
+| Auditor | Veredito | Evidência |
+|---|---|---|
+| AUD-01 Design/personalidade | PASSA | Identidade inalterada; só estado inicial/reserva de altura. |
+| AUD-02 Layout visual | PASSA | Screenshot 1440/768/390 olhado; overflow 0, sem sobreposição/corte novo. |
+| AUD-03 UX/responsivo | PASSA | Fluxo inicial idêntico nos três tamanhos, sem salto de layout. |
+| AUD-04 Acessibilidade/performance | PASSA | CLS depois: 0,000 / 0,000 / 0,000 (limite 0,1), medido local com PerformanceObserver. |
+| AUD-05 Front-end/console | PASSA | Console limpo nos três tamanhos na medição local. |
+| AUD-06 Back-end/dados/segurança | PASSA | Sem mudança de contrato, dado ou superfície de segurança. |
+| AUD-07 Full stack | PASSA | Fluxo principal exercitado na medição; suíte verde. |
+| AUD-08 Arsenal aplicado | PASSA | Reserva de altura/pré-renderização do estado inicial (web.dev CLS) aplicada com medição antes/depois. |
+| AUD-09 Cético | PASSA | Re-medição independente pós-correção nos três tamanhos refutando o CLS anterior: 0,000 / 0,000 / 0,000. |
