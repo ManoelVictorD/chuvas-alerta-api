@@ -14,8 +14,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 
 # Padrão montado em pedaços para o próprio teste não conter o literal.
-_ESQUEMAS = ["https", "http", "postgres", "postgresql", "mysql",
-             "mongodb", "redis", "amqp"]
+_ESQUEMAS = ["https", "http", "postgres", "postgresql", "mysql", "mongodb", "redis", "amqp"]
 URI_USERINFO_LITERAL = re.compile(
     "(?:" + "|".join(_ESQUEMAS) + "):" + "//" + r"[^\s\"'{}:]+:[^\s\"'{}@]+@"
 )
