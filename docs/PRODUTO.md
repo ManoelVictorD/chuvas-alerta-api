@@ -1,4 +1,4 @@
-# Produto — chuvas-alerta-api ☔
+# Produto - chuvas-alerta-api ☔
 
 
 
@@ -72,9 +72,9 @@ perguntas funcional e disfuncional for aplicado a amostra real.
 | Proteção anti-SSRF no destino do webhook | Desempenho | Sem ela, a assinatura vira ferramenta de ataque contra rede interna |
 | Histórico de vigentes e encerrados | Atrativa | Permite auditar o que foi avisado e montar série sem guardar tudo do lado de fora |
 | Explorador da API no navegador sobre o dataset | Atrativa | Deixa testar a resposta antes de escrever código |
-| Cobertura e escala de severidade como rotas próprias | Indiferente para a maioria | Documenta bem, mas quase ninguém chama em produção |
+| Cobertura e escala de severidade como rotas próprias | Indiferente | Documenta bem, mas quase ninguém chama em produção |
 | Cadastro obrigatório com conta para leitura pública | Reversa | Leitura de alerta público não pode depender de conta; atrito sem ganho |
-| Envio de alerta por SMS ou e-mail pela própria API | Indiferente para quem integra | Quem integra já tem canal próprio; o canal oficial de SMS é o 40199 da Defesa Civil |
+| Envio de alerta por SMS ou e-mail pela própria API | Indiferente | Quem integra já tem canal próprio; o canal oficial de SMS é o 40199 da Defesa Civil |
 
 Regra de lançamento: funcionalidade obrigatória incompleta reprova o
 lançamento. Indiferente ou reversa não entra sem justificativa
