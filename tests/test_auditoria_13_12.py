@@ -54,7 +54,7 @@ def test_b2_data_sem_fuso_assume_brasilia(inicio, fim):
     payload = json.dumps(
         [{"titulo": "Chuva", "cor": "laranja", "inicio": inicio, "fim": fim}]
     ).encode()
-    alertas = buscar_alertas_reais(baixar=lambda u: payload)
+    alertas = buscar_alertas_reais(baixar=lambda _u: payload)
     assert alertas[0].inicio.endswith("-03:00")
 
 
@@ -81,11 +81,11 @@ def test_b2_item_invalido_descartado_e_titulo_dict_recusado():
             },
         ]
     ).encode()
-    alertas = buscar_alertas_reais(baixar=lambda u: payload)
+    alertas = buscar_alertas_reais(baixar=lambda _u: payload)
     assert [a.titulo for a in alertas] == ["Bom"]
     so_ruim = json.dumps([{"titulo": "Ruim", "inicio": "ontem", "fim": "amanhã"}]).encode()
     with pytest.raises(FonteIndisponivel):
-        buscar_alertas_reais(baixar=lambda u: so_ruim)
+        buscar_alertas_reais(baixar=lambda _u: so_ruim)
 
 
 # B3 — CGNAT e formas embutidas bloqueadas.
@@ -254,7 +254,7 @@ def test_imp1_headers_em_413_429_404(client):
 )
 def test_imp2_url_fonte_estrita(url):
     with pytest.raises(FonteIndisponivel):
-        buscar_alertas_reais(url, baixar=lambda u: b"[]")
+        buscar_alertas_reais(url, baixar=lambda _u: b"[]")
 
 
 # Importante 3 — rate limit não retém chaves para sempre.

@@ -148,7 +148,7 @@ def test_despachante_entrega_com_hmac_e_retry():
 def test_despachante_4xx_nao_repete_e_fila_cheia_descarta():
     chamadas = []
     desp = DespachanteWebhook(
-        transporte=lambda u, c, h: chamadas.append(1) or 404,
+        transporte=lambda _u, c, h: chamadas.append(1) or 404,
         dormir=lambda _s: None,
     )
     desp.enfileirar_evento(url="https://exemplo.com/h", segredo="s" * 40, evento_id="e1", dados={})
@@ -159,7 +159,7 @@ def test_despachante_4xx_nao_repete_e_fila_cheia_descarta():
 
     bloqueado = threading.Event()
     desp2 = DespachanteWebhook(
-        transporte=lambda u, c, h: bloqueado.wait(5) or 200,
+        transporte=lambda _u, c, h: bloqueado.wait(5) or 200,
         max_fila=1,
         dormir=lambda _s: None,
     )

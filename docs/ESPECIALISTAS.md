@@ -88,3 +88,13 @@ scanning + push protection, code scanning, branch protection
 anti-force/delete, topics/homepage/descrição coerentes.
 Request-id, /metrics e gzip na API (ESP-05/20); teste de teclado python (ESP-16).
 N/A só por superfície inexistente, registrado no relatório do grupo 3.
+
+## 2026-12-22 frente G (ESP-19 release/supply chain + ESP-17 higiene)
+
+- SECURITY.md: tabela de versões suportadas coerente com a versão real
+  (1.0.0, tag v1.0.0), canal de reporte e prazo de resposta conferidos, política
+  de release imutável registrada (tag nunca reescrita, correção em
+  versão nova, SBOM + SHA256SUMS + atestação de proveniência).
+- release.yml: removido o fallback com sobrescrita de artefato
+  publicado; release existente faz o workflow falhar.
+- ESP-17: gate Vulture 2.14 no CI (vulture src tests --min-confidence 80, apos o ruff que ja cobre F401 e F841); baseline 2026-12-22 achou 14 variaveis mortas com 100% de confianca (parametros do handler de redirect em fonte_inmet e lambdas de teste), corrigidas com prefixo de nao uso; o limiar de 80% e a excecao nomeada para achados de 60%, que neste repo sao endpoints FastAPI e API publica registrados por decorador, nao codigo morto.

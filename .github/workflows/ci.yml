@@ -45,6 +45,10 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - run: pip install --require-hashes -r requirements-dev.txt
       - run: ruff check .
+      - name: Código morto (Vulture, ESP-17)
+        run: |
+          pip install vulture==2.14
+          vulture src tests --min-confidence 80
       - name: Typecheck (mypy, A107)
         run: |
           pip install mypy==1.19.0

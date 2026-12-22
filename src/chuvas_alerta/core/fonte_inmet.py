@@ -65,7 +65,7 @@ def validar_url_fonte(url: str) -> str:
 class _SemRedirect(urllib.request.HTTPRedirectHandler):
     """Redirect nunca é seguido: 3xx vira HTTPError -> FonteIndisponivel."""
 
-    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
+    def redirect_request(self, _req, _fp, _code, _msg, headers, _newurl):  # type: ignore[no-untyped-def]
         return None
 
 

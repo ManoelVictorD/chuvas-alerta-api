@@ -27,11 +27,11 @@ def test_fonte_real_converte():
 
 def test_fonte_fora_da_allowlist():
     with pytest.raises(FonteIndisponivel):
-        buscar_alertas_reais("https://evil.example.com/avisos", baixar=lambda u: b"[]")
+        buscar_alertas_reais("https://evil.example.com/avisos", baixar=lambda _u: b"[]")
 
 
 def test_fonte_lixo_vira_indisponivel():
     with pytest.raises(FonteIndisponivel):
-        buscar_alertas_reais(baixar=lambda u: b"<html>erro</html>")
+        buscar_alertas_reais(baixar=lambda _u: b"<html>erro</html>")
     with pytest.raises(FonteIndisponivel):
-        buscar_alertas_reais(baixar=lambda u: b'{"outra": 1}')
+        buscar_alertas_reais(baixar=lambda _u: b'{"outra": 1}')
