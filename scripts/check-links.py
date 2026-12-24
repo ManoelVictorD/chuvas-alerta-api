@@ -28,15 +28,14 @@ from __future__ import annotations
 
 import argparse
 import html as html_mod
+import http.client
 import os
 import re
 import sys
 import tempfile
 import time
 import unicodedata
-import urllib.error
 import urllib.parse
-import urllib.request
 from pathlib import Path
 
 IGNORAR_DIRETORIOS = {
@@ -153,6 +152,35 @@ def arquivos_vitrine(raiz: Path) -> list:
     return sorted(achados)
 
 
+def _requisitar(url: str, metodo: str, cabecalhos: dict, timeout: float) -> int:
+    """Status HTTP seguindo até 5 redirecionamentos, só http/https."""
+    atual = url
+    for _ in range(6):
+        partes = urllib.parse.urlsplit(atual)
+        if partes.scheme not in ("http", "https") or not partes.hostname:
+            raise ValueError(f"URL externa sem esquema http/https válido: {atual}")
+        classe = (
+            http.client.HTTPSConnection if partes.scheme == "https" else http.client.HTTPConnection
+        )
+        conexao = classe(partes.hostname, partes.port, timeout=timeout)
+        caminho = partes.path or "/"
+        if partes.query:
+            caminho += "?" + partes.query
+        try:
+            conexao.request(metodo, caminho, headers=cabecalhos)
+            resposta = conexao.getresponse()
+            destino = resposta.getheader("Location")
+            codigo = resposta.status
+            resposta.read(1024)
+        finally:
+            conexao.close()
+        if codigo in (301, 302, 303, 307, 308) and destino:
+            atual = urllib.parse.urljoin(atual, destino)
+            continue
+        return codigo
+    raise ValueError(f"redirecionamentos demais: {url}")
+
+
 def conferir_externo(url: str, timeout: float, tentativas: int):
     """Retorna (estado, detalhe): ok, morto ou aviso, com tentativas."""
     ultimo = "sem resposta"
@@ -168,34 +196,27 @@ def conferir_externo(url: str, timeout: float, tentativas: int):
     )
     for numero in range(1, tentativas + 1):
         for metodo in ("HEAD", "GET"):
-            pedido = urllib.request.Request(  # noqa: S310 esquema http/https validado na extração
-                url,
-                method=metodo,
-                headers={
-                    "User-Agent": "check-links/1.0 (integridade de links)",
-                    "Range": "bytes=0-0",
-                }
-                if metodo == "GET"
-                else {"User-Agent": "check-links/1.0 (integridade de links)"},
-            )
+            cabecalhos = {"User-Agent": "check-links/1.0 (integridade de links)"}
+            if metodo == "GET":
+                cabecalhos["Range"] = "bytes=0-0"
             try:
-                # Esquema http/https validado na extração e URL vinda da
-                # documentação do próprio repositório: conferir o
-                # link externo é a finalidade desta ferramenta.
-                with urllib.request.urlopen(pedido, timeout=timeout) as resp:  # noqa: S310  # nosemgrep
-                    return "ok", f"HTTP {resp.status} na tentativa {numero}"
-            except urllib.error.HTTPError as erro:
-                ultimo = f"HTTP {erro.code} na tentativa {numero}"
-                if erro.code in (404, 410):
-                    if metodo == "GET":
-                        return "morto", ultimo
-                    continue
-                if erro.code in (401, 403, 405, 429) and metodo == "HEAD":
-                    continue
-                break
+                # http.client com esquema http/https validado a cada salto:
+                # sem urllib dinâmico, que aceitaria file:// (achado
+                # Semgrep dynamic-urllib-use-detected, alerta 35).
+                codigo = _requisitar(url, metodo, cabecalhos, timeout)
             except Exception as erro:  # rede, TLS, codificação: aviso honesto
                 ultimo = f"{type(erro).__name__}: {erro} na tentativa {numero}"
                 break
+            if codigo < 400:
+                return "ok", f"HTTP {codigo} na tentativa {numero}"
+            ultimo = f"HTTP {codigo} na tentativa {numero}"
+            if codigo in (404, 410):
+                if metodo == "GET":
+                    return "morto", ultimo
+                continue
+            if codigo in (401, 403, 405, 429) and metodo == "HEAD":
+                continue
+            break
         if numero < tentativas:
             time.sleep(min(2**numero, 8))
     return "aviso", f"sem confirmação após {tentativas} tentativas ({ultimo})"
