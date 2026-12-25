@@ -68,7 +68,7 @@ function mostrar(rota, filtro, extra) {
     cartao.appendChild(texto("h3", "", a.titulo));
     var linha = document.createElement("p");
     linha.appendChild(texto("span", "etiqueta", a.severidade_rotulo));
-    linha.appendChild(texto("span", "etiqueta exemplo", "EXEMPLO — não é alerta real"));
+    linha.appendChild(texto("span", "etiqueta exemplo", "EXEMPLO, não é alerta real"));
     linha.appendChild(texto("span", "etiqueta", a.fonte_orgao));
     cartao.appendChild(linha);
     cartao.appendChild(texto("p", "", a.descricao));
