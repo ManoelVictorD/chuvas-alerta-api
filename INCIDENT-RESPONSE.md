@@ -44,25 +44,38 @@
 
 ## Comando de incidente (ESP-10, 2026-12-25)
 
-Referência: Google SRE Workbook, capítulo de gestão de incidentes.
-Vale para o incidente típico deste produto: alerta errado ou vencido servido como vigente, chave de API vazada, webhook disparando para destino indevido ou fonte oficial fora do ar.
+Nesta API, incidente é alerta de chuva errado chegando a quem
+assina: severidade trocada, município confundido, vigência vencida
+entregue como atual, webhook disparado para destino indevido ou
+assinatura HMAC aceita sem conferir. Quem consome por CEP, município
+ou UF pode decidir sair de casa com base nisso.
 
-| Papel | Quem assume | Responsabilidade neste produto |
-|---|---|---|
-| Comandante do incidente | Manoel Victor Duarte, mantenedor | Abre o incidente, classifica a gravidade, decide conter, corrigir ou tirar do ar e declara o encerramento |
-| Operações | Manoel Victor Duarte, em turno separado do comando | Executa a contenção e a correção, roda os testes e confere o resultado ao vivo |
-| Comunicação | Manoel Victor Duarte, em turno separado da operação | Avisa quem usa pelo canal do SECURITY.md e pelo registro público do repositório, dizendo o que houve, o que já foi feito e o que a pessoa deve fazer |
+Os sinais vêm do uptime da demo, de relato pelo e-mail do
+`SECURITY.md` e de erro repetido nas respostas da API. Declara-se
+incidente diante de um único alerta confirmado divergente da fonte
+do INMET ou da Defesa Civil, de webhook entregue a endereço que
+não assinou, ou de segredo de assinatura exposto. Não há limiar de
+volume: um alerta falso de severidade alta já comanda a resposta.
 
-Como é uma pessoa só, os três papéis nunca são exercidos ao mesmo
-tempo: primeiro o comando decide e registra, depois a operação
-executa, depois a comunicação avisa. Se outra pessoa entrar no
-projeto, cada papel passa a ter nome próprio nesta tabela antes de
-qualquer incidente.
+Papéis nomeados, um por vez com Manoel Victor Duarte:
 
-Documento vivo do estado: enquanto o incidente estiver aberto, o
-comandante mantém uma única nota datada no repositório, com hora de
-abertura, fato confirmado na fonte, gravidade, decisão tomada,
-próxima ação e hora da próxima atualização. Alerta de ferramenta não
-abre incidente sozinho: o fato é confirmado na fonte antes de
-qualquer comunicação. O encerramento exige correção publicada,
-conferência ao vivo e registro de causa e prevenção nova, se houver.
+1. Comandante: decide desligar o webhook, congelar o dataset ou
+   tirar a API do ar, conforme o risco de quem recebe o alerta.
+2. Operações: corrige em `src/chuvas_alerta/`, confere a
+   configuração que falha fechada em `config.py`, roda a suíte
+   Python e o teste de injeção no cabeçalho Host.
+3. Comunicação: avisa assinantes e o repositório sobre qual
+   alerta saiu errado, em que janela, e o que conferir na fonte
+   oficial enquanto durar a correção.
+
+Contenção concreta da stack: revogar primeiro o segredo HMAC se
+ele vazar, recusar destino de webhook que tente alcançar rede
+interna e voltar o dataset versionado ao último estado conferido.
+A reversão do código é commit novo sobre o anterior, nunca
+reescrita de histórico, e a imagem do `Dockerfile` volta à última
+versão boa se a correção quebrar a subida.
+
+A nota viva fica na issue do incidente, com hora de abertura,
+alerta confirmado na fonte, decisão, próxima ação e hora da
+próxima atualização. Encerra com resposta da API conferida contra
+a fonte, webhook de teste assinado corretamente e CI verde.
