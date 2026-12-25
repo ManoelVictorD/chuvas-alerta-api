@@ -16,12 +16,23 @@ from chuvas_alerta.core.dados import Alerta
 AGORA = datetime(2026, 12, 25, 15, 0, tzinfo=timezone.utc)
 
 
-def alerta(id_, severidade="perigo", inicio="2026-12-25T10:00:00-03:00",
-           fim="2026-12-25T22:00:00-03:00", municipios=("3106200",)):
+def alerta(
+    id_,
+    severidade="perigo",
+    inicio="2026-12-25T10:00:00-03:00",
+    fim="2026-12-25T22:00:00-03:00",
+    municipios=("3106200",),
+):
     return Alerta(
-        id=id_, titulo="Chuvas intensas", tipo="chuvas_intensas",
-        severidade=severidade, fonte_orgao="INMET", inicio=inicio, fim=fim,
-        municipios=municipios, descricao="Descrição do alerta de teste.",
+        id=id_,
+        titulo="Chuvas intensas",
+        tipo="chuvas_intensas",
+        severidade=severidade,
+        fonte_orgao="INMET",
+        inicio=inicio,
+        fim=fim,
+        municipios=municipios,
+        descricao="Descrição do alerta de teste.",
     )
 
 
@@ -30,8 +41,13 @@ def ids(resultado):
 
 
 def test_coluna_1_vigente_que_passa_em_tudo():
-    resultado = filtrar([alerta("a1")], agora=AGORA, municipio_ibge="3106200",
-                        uf="MG", severidade_minima="perigo_potencial")
+    resultado = filtrar(
+        [alerta("a1")],
+        agora=AGORA,
+        municipio_ibge="3106200",
+        uf="MG",
+        severidade_minima="perigo_potencial",
+    )
     assert ids(resultado) == ["a1"]
     assert resultado[0]["situacao"] == "vigente"
 
@@ -77,6 +93,5 @@ def test_esp11_host_externo_nao_aparece_na_resposta(client):
     for rota in ("/", "/openapi.json", "/v1/alertas"):
         resposta = client.get(rota, headers=cabecalhos)
         assert "evil.example" not in resposta.text
-        assert all("evil.example" not in valor
-                   for valor in resposta.headers.values())
+        assert all("evil.example" not in valor for valor in resposta.headers.values())
         assert resposta.headers.get("cache-control") == "no-store"
