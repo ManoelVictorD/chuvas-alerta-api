@@ -98,3 +98,45 @@ N/A só por superfície inexistente, registrado no relatório do grupo 3.
 - release.yml: removido o fallback com sobrescrita de artefato
   publicado; release existente faz o workflow falhar.
 - ESP-17: gate Vulture 2.14 no CI (vulture src tests --min-confidence 80, apos o ruff que ja cobre F401 e F841); baseline 2026-12-22 achou 14 variaveis mortas com 100% de confianca (parametros do handler de redirect em fonte_inmet e lambdas de teste), corrigidas com prefixo de nao uso; o limiar de 80% e a excecao nomeada para achados de 60%, que neste repo sao endpoints FastAPI e API publica registrados por decorador, nao codigo morto.
+
+## Passada ESP-08 a ESP-14 de 2026-12-25 (baseline A175)
+
+HEAD base conferido ao vivo antes da aplicação:
+`b977aead5462ab885c6efa20aaf55d8a1a6e8569`. Produto: API de alertas de chuva por CEP, município e UF, com webhook assinado. N/A só por superfície
+inexistente nomeada na própria linha; nenhum repositório pulado.
+
+| Disciplina | Veredito | Decisão e evidência |
+|---|---|---|
+| ESP-08 | N/A | sem aplicativo desktop e sem shell.openExternal; é API HTTP com demo web |
+| ESP-09 | N/A | sem firmware, dispositivo ou produto IoT; consome fonte pública de alertas |
+| ESP-10 | PASSA | seção de comando de incidente acrescentada em INCIDENT-RESPONSE.md |
+| ESP-11 | PASSA | teste novo envia Host e X-Forwarded-Host externos para a raiz e para o OpenAPI e prova que nenhum dos dois aparece no corpo nem nos cabeçalhos, com cache-control no-store; sem link absoluto gerado a partir do Host e sem redefinição de senha |
+| ESP-12 | PASSA | linha de base por ajuste registrada nesta seção e conferida contra src/chuvas_alerta/config.py e app.py |
+| ESP-13 | PASSA | PRIVACY.md ganhou direitos do art. 18, canal, gratuidade e registro; consulta, assinatura de webhook e log de abuso nomeados |
+| ESP-14 | PASSA | tests/test_tabela_decisao_esp14.py executa 8/8 colunas viáveis de filtrar |
+
+Referências: ESP-08 Electron, abertura externa validada só para
+protocolo e destino nomeados. ESP-09 ETSI EN 303 645, item 5.2,
+política pública de divulgação de vulnerabilidade de IoT. ESP-10
+Google SRE Workbook, comando de incidente com papéis nomeados.
+ESP-11 OWASP WSTG-INPV-17, injeção no cabeçalho Host. ESP-12 NIST
+SSDF PW.9, configuração segura por padrão. ESP-13 LGPD art. 18,
+direitos do titular sem custo. ESP-14 ISTQB, item 4.2.3, tabela de
+decisão com cobertura medida pelas colunas viáveis.
+
+### Linha de base de configuração segura por padrão (ESP-12)
+
+Conferida contra o código neste HEAD. Ajuste que sair desta linha
+exige atualizar esta tabela na mesma passada.
+
+| Ajuste | Valor padrão neste produto | Por que é o padrão seguro |
+|---|---|---|
+| Ambiente e chave | sem CHUVAS_ENV explícito o padrão é production; em produção a API não sobe sem CHUVAS_API_KEY forte, com pelo menos 32 caracteres e entropia estimada de 128 bits | esquecer a variável nunca expõe escrita |
+| Documentação e fonte | docs desligado por padrão fora de dev e fonte real desligada por padrão em CHUVAS_FONTE_REAL | superfície pública mínima até ligar de propósito |
+| Limites de uso | rate limit padrão de 120 por minuto e corpo máximo padrão de 65536 bytes, com faixa aceita conferida na subida | abuso e corpo gigante são recusados com teto conhecido |
+| Resposta HTTP | cabeçalhos de segurança em toda resposta, inclusive erro, cache-control no-store e CORS só de leitura sem credenciais | resposta não é guardada em cache compartilhado nem lida com credencial de outra origem |
+| Webhook | escrita fail-closed sem chave, URL de destino validada contra destino interno e segredo guardado cifrado | assinatura não vira vetor para rede interna |
+
+### Tabela de decisão (ESP-14)
+
+filtrar em src/chuvas_alerta/core/consulta.py: condições alerta vigente, somente_vigentes ligado, severidade mínima atendida e município ou UF correspondente. Colunas viáveis exercidas: 8 de 8 (vigente que passa em tudo, encerrado escondido, encerrado mostrado com somente_vigentes desligado, severidade abaixo do mínimo, município fora, UF fora, severidade inválida recusada e alerta com vigência ilegível ignorado sem derrubar a lista). Cobertura medida: 8/8 colunas executadas em tests/test_tabela_decisao_esp14.py, que também prova a injeção no cabeçalho Host sem reflexo na resposta.
