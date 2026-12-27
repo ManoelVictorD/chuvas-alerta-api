@@ -140,3 +140,29 @@ exige atualizar esta tabela na mesma passada.
 ### Tabela de decisão (ESP-14)
 
 filtrar em src/chuvas_alerta/core/consulta.py: condições alerta vigente, somente_vigentes ligado, severidade mínima atendida e município ou UF correspondente. Colunas viáveis exercidas: 8 de 8 (vigente que passa em tudo, encerrado escondido, encerrado mostrado com somente_vigentes desligado, severidade abaixo do mínimo, município fora, UF fora, severidade inválida recusada e alerta com vigência ilegível ignorado sem derrubar a lista). Cobertura medida: 8/8 colunas executadas em tests/test_tabela_decisao_esp14.py, que também prova a injeção no cabeçalho Host sem reflexo na resposta.
+
+## ESP-15 a ESP-21 (2026-12-27)
+
+- ESP-15 N/A: a API responde dado e a página de demonstração é texto
+  e forma. O único `new Image` do repositório vive num script de QA.
+  Sem imagem de conteúdo em raster, `srcset` não tem candidato.
+- ESP-16 PASSA: a demonstração em `demo/index.html` tem título
+  próprio e descritivo, alertas de chuva por CEP, e é a única página
+  do projeto. A API em si não tem vista em navegador.
+- ESP-17 PASSA: varredura de captura vazia e de `except` com `pass`
+  fora de teste. A espera das fontes na QA visual agora registra
+  aviso no stderr em vez de engolir o erro, e os dois `except
+  EntradaInvalida` do fuzz ganharam a justificativa no lugar: rejeitar
+  a entrada torta é o comportamento sob teste.
+- ESP-18 PASSA, completado nesta passada: o `.env.example` já listava
+  as variáveis `CHUVAS_` do produto e agora lista também as de
+  ferramenta de QA e teste, sem valor real e sem segredo.
+- ESP-19 PASSA, conferido no conteúdo do workflow próprio
+  `dependency-review.yml`: roda em pull request, action por SHA
+  completo e `fail-on-severity: high`.
+- ESP-20 PASSA: `docs/SLO.md` ganhou o critério de chamar pessoa
+  para API muda, webhook falhando repetido e fonte oficial parada
+  servindo dado velho como novo, com erro de cliente fora do chamado.
+- ESP-21 N/A: o alerta sai de regra sobre aviso oficial e CEP, sem
+  modelo treinado. Não há dado de treino nem serviço para cruzar
+  esquema.

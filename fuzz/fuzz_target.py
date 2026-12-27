@@ -16,11 +16,15 @@ def testar(dados: bytes) -> None:
         cep = normalizar_cep(texto)
         assert len(cep) == 8 and cep.isdigit()
     except EntradaInvalida:
+        # Entrada inválida é o resultado esperado do fuzz para CEP torto:
+        # a rejeição nomeada prova o comportamento, nada a registrar.
         pass
     try:
         url = validar_url_webhook(texto, resolver=lambda host: ["93.184.216.34"])
         assert url.startswith("https://")
     except EntradaInvalida:
+        # Idem para a URL do webhook: rejeitar com EntradaInvalida é o
+        # comportamento sob teste, não uma falha escondida.
         pass
     verificador = VerificadorWebhook("segredo")
     assert verificador.verificar(texto, dados[:200], "evt-fuzz", agora=1_000_000) in (True, False)
